@@ -40,7 +40,7 @@ create_label() {
   echo "LABEL: $name"
 }
 
-echo "Creating/updating standard labels..."
+echo "Creating/updating standard labels...."
 create_label "type:feature" "1D76DB" "User- or sponsor-facing product functionality"
 create_label "type:bug" "D73A4A" "Defect or unexpected behavior"
 create_label "type:investigation" "8250DF" "Timeboxed technical investigation / spike"
