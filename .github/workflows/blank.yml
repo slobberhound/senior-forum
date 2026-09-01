@@ -28,3 +28,6 @@ jobs:
       # Runs a single command using the runners shell
       - name: Run a one-line script
         run: ./setup.sh
+        env:
+            GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            GH_REPO: ${{ github.repository }}
