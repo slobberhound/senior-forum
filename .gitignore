@@ -1,0 +1,4 @@
+/flarum/src/vendor/
+/flarum/src/storage/
+.env
+.DS_Store

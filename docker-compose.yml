@@ -1,0 +1,16 @@
+# Initial docker compose for flarum
+# Will need to add db and nginx
+
+services:
+  flarum:
+    build:
+      context: ./flarum
+      dockerfile: Dockerfile
+    volumes:
+      - ./flarum/src:/var/www/flarum
+    ports:
+      - "8000:8000" # Temporary port for testing
+                    # To see flarum install page at "localhost:8000":
+                    # Create container wth "docker compose up -d"
+                    # Start PHP server with "docker compose exec -u www-data flarum php -S 0.0.0.0:8000 -t public"
+    restart: unless-stopped
