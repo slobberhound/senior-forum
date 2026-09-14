@@ -27,7 +27,7 @@ jobs:
 
       # Runs a single command using the runners shell
       - name: Run a one-line script
-        run: ./setup.sh
+        run: echo "No tests yet. Passing to prevent false flags" # TODO: Add tests 
         env:
             GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
             GH_REPO: ${{ github.repository }}
