@@ -1,5 +1,5 @@
-/flarum/src/vendor/
-/flarum/src/storage/
+forum/flarum/src/vendor/
+forum/flarum/src/storage/
 .env
 .DS_Store
-postgres/.env
+forum/postgres/.env
