@@ -14,3 +14,9 @@ services:
                     # Create container wth "docker compose up -d"
                     # Start PHP server with "docker compose exec -u www-data flarum php -S 0.0.0.0:8000 -t public"
     restart: unless-stopped
+  nginx:
+    build:
+      context: ./server
+    ports:
+      - "8080:80"
+    restart: unless-stopped
