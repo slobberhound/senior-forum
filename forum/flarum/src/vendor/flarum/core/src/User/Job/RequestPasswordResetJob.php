@@ -10,29 +10,21 @@
 namespace Flarum\User\Job;
 
 use Flarum\Http\UrlGenerator;
-use Flarum\Mail\Job\SendRawEmailJob;
-use Flarum\Mail\SetTranslatorLocaleForEmailTrait;
+use Flarum\Locale\TranslatorInterface;
+use Flarum\Mail\Job\SendInformationalEmailJob;
 use Flarum\Queue\AbstractJob;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\PasswordToken;
 use Flarum\User\UserRepository;
 use Illuminate\Contracts\Queue\Queue;
-use Symfony\Contracts\Translation\TranslatorInterface;
+use Illuminate\Support\Arr;
 
 class RequestPasswordResetJob extends AbstractJob
 {
-    use SetTranslatorLocaleForEmailTrait;
-
-    /**
-     * @var string
-     */
-    protected $email;
-
-    public function __construct(string $email)
-    {
+    public function __construct(
+        protected string $email
+    ) {
         parent::__construct();
-
-        $this->email = $email;
     }
 
     public function handle(
@@ -41,9 +33,7 @@ class RequestPasswordResetJob extends AbstractJob
         TranslatorInterface $translator,
         UserRepository $users,
         Queue $queue
-    ) {
-        $this->setTranslatorLocaleForEmail($translator, $settings, $this->email);
-
+    ): void {
         $user = $users->findByEmail($this->email);
 
         if (! $user) {
@@ -61,9 +51,25 @@ class RequestPasswordResetJob extends AbstractJob
             'forum' => $settings->get('forum_title'),
         ];
 
-        $body = $translator->trans('core.email.reset_password.body', $data);
-        $subject = $translator->trans('core.email.reset_password.subject');
+        $locale = $user->getPreference('locale') ?? $settings->get('default_locale');
+        $previousLocale = $translator->getLocale();
+        $translator->setLocale($locale);
 
-        $queue->push(new SendRawEmailJob($user->email, $subject, $body));
+        try {
+            $body = $translator->trans('core.email.reset_password.body', $data);
+            $subject = $translator->trans('core.email.reset_password.subject');
+        } finally {
+            $translator->setLocale($previousLocale);
+        }
+
+        $queue->push(new SendInformationalEmailJob(
+            email: $user->email,
+            displayName: Arr::get($data, 'username'),
+            subject: $subject,
+            body: $body,
+            forumTitle: Arr::get($data, 'forum'),
+            bodyTitle: $subject,
+            locale: $locale,
+        ));
     }
 }

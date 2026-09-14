@@ -15,17 +15,23 @@ import type { ComponentAttrs } from './Component';
 import Model, { SavedModelData } from './Model';
 import IHistory from './IHistory';
 import IExtender from './extenders/IExtender';
+import SearchManager from './SearchManager';
+import { ColorScheme } from './components/ThemeMode';
 export type FlarumScreens = 'phone' | 'tablet' | 'desktop' | 'desktop-hd';
 export type FlarumGenericRoute = RouteItem<any, any, any>;
 export interface FlarumRequestOptions<ResponseType> extends Omit<Mithril.RequestOptions<ResponseType>, 'extract'> {
-    errorHandler?: (error: RequestError) => void;
-    url: string;
     /**
-     * Manipulate the response text before it is parsed into JSON.
+     * Custom error handler for failed requests. Overrides the default error handler.
      *
-     * @deprecated Please use `modifyText` instead.
+     * Return `false` (sync or promise) to fall back to the default error handler.
+     * Useful for handling specific errors without displaying error alerts to the user.
+     * To always show alerts, catch the error rejected by `app.request` instead.
+     *
+     * @param error
+     * @return  `false` (sync or promise) to fall back to the default error handler.
      */
-    extract?: (responseText: string) => string;
+    errorHandler?: (error: RequestError) => void | false | Promise<void | false>;
+    url: string;
     /**
      * Manipulate the response text before it is parsed into JSON.
      *
@@ -33,6 +39,10 @@ export interface FlarumRequestOptions<ResponseType> extends Omit<Mithril.Request
      */
     modifyText?: (responseText: string) => string;
 }
+export type NewComponent<Comp> = new () => Comp;
+export type AsyncNewComponent<Comp> = () => Promise<any & {
+    default: NewComponent<Comp>;
+}>;
 /**
  * A valid route definition.
  */
@@ -52,14 +62,14 @@ export type RouteItem<Attrs extends ComponentAttrs, Comp extends Component<Attrs
     /**
      * The component to render when this route matches.
      */
-    component: new () => Comp;
+    component: NewComponent<Comp> | AsyncNewComponent<Comp>;
     /**
      * A custom resolver class.
      *
      * This should be the class itself, and **not** an instance of the
      * class.
      */
-    resolverClass?: new (component: new () => Comp, routeName: string) => DefaultResolver<Attrs, Comp, RouteArgs>;
+    resolverClass?: new (component: NewComponent<Comp> | AsyncNewComponent<Comp>, routeName: string) => DefaultResolver<Attrs, Comp, RouteArgs>;
 } | {
     /**
      * An instance of a route resolver.
@@ -78,9 +88,9 @@ export interface RouteResolver<Attrs extends ComponentAttrs, Comp extends Compon
      *
      * @see https://mithril.js.org/route.html#routeresolveronmatch
      */
-    onmatch(this: this, args: RouteArgs, requestedPath: string, route: string): {
+    onmatch(this: this, args: RouteArgs, requestedPath: string, route: string): Promise<{
         new (): Comp;
-    };
+    }>;
     /**
      * A function which renders the provided component.
      *
@@ -93,6 +103,12 @@ export interface RouteResolver<Attrs extends ComponentAttrs, Comp extends Compon
      */
     render?(this: this, vnode: Mithril.Vnode<Attrs, Comp>): Mithril.Children;
 }
+export declare enum MaintenanceMode {
+    NO_MAINTENANCE = "none",
+    HIGH_MAINTENANCE = "high",
+    LOW_MAINTENANCE = "low",
+    SAFE_MODE = "safe"
+}
 export interface ApplicationData {
     apiDocument: ApiPayload | null;
     locale: string;
@@ -102,6 +118,10 @@ export interface ApplicationData {
         userId: number;
         csrfToken: string;
     };
+    /** Token representing the compiled asset revisions the page booted with. */
+    assetsRevision?: string;
+    maintenanceMode?: MaintenanceMode;
+    bisecting?: boolean;
     [key: string]: unknown;
 }
 /**
@@ -129,6 +149,19 @@ export default class Application {
      */
     initializers: ItemList<(app: this) => void>;
     /**
+     * An ordered list of chunk loaders to prefetch once the app is idle after
+     * booting.
+     *
+     * Lazily-loaded (code-split) components add a network round-trip the first
+     * time their route is visited. Registering their loader here warms the chunk
+     * in the background so that, by the time the user navigates to it, the
+     * dynamic import resolves from cache instead of blocking on a request.
+     *
+     * Each item is a thunk that triggers the load — a function returning the
+     * dynamic import of the chunk (the same loader passed to a lazy route).
+     */
+    prefetch: ItemList<() => Promise<unknown>>;
+    /**
      * The app's session.
      *
      * Stores info about the current user.
@@ -142,6 +175,7 @@ export default class Application {
      * The app's data store.
      */
     store: Store;
+    search: SearchManager;
     /**
      * A local cache that can be used to store data at the application level, so
      * that is persists between different routes.
@@ -182,6 +216,8 @@ export default class Application {
     history: IHistory | null;
     pane: any;
     data: ApplicationData;
+    allowUserColorScheme: boolean;
+    colorScheme: ColorScheme | string;
     refs: Record<string, string>;
     private _title;
     private _titleCount;
@@ -219,12 +255,37 @@ export default class Application {
         }[];
     }>;
     initialRoute: string;
+    /**
+     * @internal
+     */
+    currentInitializerExtension: string | null;
+    private handledErrors;
+    private beforeMounts;
     load(payload: Application['data']): void;
+    protected initialize(): CallableFunction[];
     boot(): void;
+    /**
+     * When the icons come from a Kit or CDN, they hold a blank placeholder font
+     * until the remote stylesheet arrives. The backend wires a rescue — rebinding
+     * the icons to the bundled fonts — to `onerror` on the remote tags, but some
+     * failures never produce an error event: a kit script that loads fine while
+     * its own stylesheet request is blocked, or a connection that hangs rather
+     * than dying. This watchdog covers those. Firing by mistake is harmless: the
+     * remote faces are declared later than the rescued ones whenever they do turn
+     * up, so the icons simply upgrade in place.
+     */
+    protected watchIconFonts(): void;
+    beforeMount(callback: () => void): void;
+    protected runBeforeMount(): void;
     bootExtensions(extensions: Record<string, {
         extend?: IExtender[];
     }>): void;
     protected mount(basePath?: string): void;
+    private initColorScheme;
+    getSystemColorSchemePreference(): ColorScheme | string;
+    watchSystemColorSchemePreference(callback: () => void): void;
+    setColorScheme(scheme: ColorScheme | string): void;
+    setColoredHeader(value: boolean): void;
     /**
      * Get the API response document that has been preloaded into the application.
      */
@@ -248,6 +309,17 @@ export default class Application {
     setTitleCount(count: number): void;
     updateTitle(): void;
     protected transformRequestOptions<ResponseType>(flarumOptions: FlarumRequestOptions<ResponseType>): InternalFlarumRequestOptions<ResponseType>;
+    /**
+     * Compare the asset revision reported by the server (on every API response) with
+     * the one the page booted with. If they differ, the forum's JS/CSS has been
+     * rebuilt since this page loaded.
+     *
+     * No-op in the base application; the forum app overrides this to prompt the user
+     * to reload. The admin app intentionally does not.
+     *
+     * @param _serverRevision The asset revision reported by the server, or null.
+     */
+    checkAssetsRevision(_serverRevision: string | null): void;
     /**
      * Make an AJAX request, handling any low-level errors that may occur.
      *
@@ -313,4 +385,5 @@ export default class Application {
      * Construct a URL to the route with the given name.
      */
     route(name: string, params?: Record<string, unknown>): string;
+    handleErrorOnce(extension: null | string, errorId: string, userTitle: string, consoleTitle: string, error: any): void;
 }

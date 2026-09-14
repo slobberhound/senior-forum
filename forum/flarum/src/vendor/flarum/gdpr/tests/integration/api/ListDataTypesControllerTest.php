@@ -12,6 +12,8 @@ namespace Flarum\Gdpr\Tests\integration\Api;
 use Flarum\Gdpr\Data\Forum;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use Flarum\User\User;
+use PHPUnit\Framework\Attributes\Test;
 
 class ListDataTypesControllerTest extends TestCase
 {
@@ -22,7 +24,7 @@ class ListDataTypesControllerTest extends TestCase
         parent::setUp();
 
         $this->prepareDatabase([
-            'users' => [
+            User::class => [
                 $this->normalUser(),
             ],
         ]);
@@ -30,25 +32,21 @@ class ListDataTypesControllerTest extends TestCase
         $this->extension('flarum-gdpr');
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function non_admin_cannot_list_types()
     {
         $response = $this->send(
-            $this->request('GET', '/api/gdpr/datatypes', ['authenticatedAs' => 2])
+            $this->request('GET', '/api/gdpr-datatypes', ['authenticatedAs' => 2])
         );
 
         $this->assertEquals(403, $response->getStatusCode());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function admin_can_list_types()
     {
         $response = $this->send(
-            $this->request('GET', '/api/gdpr/datatypes', ['authenticatedAs' => 1])
+            $this->request('GET', '/api/gdpr-datatypes', ['authenticatedAs' => 1])
         );
 
         $this->assertEquals(200, $response->getStatusCode());

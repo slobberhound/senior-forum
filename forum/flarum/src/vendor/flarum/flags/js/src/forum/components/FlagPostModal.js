@@ -1,12 +1,14 @@
 import app from 'flarum/forum/app';
-import Modal from 'flarum/common/components/Modal';
+import FormModal from 'flarum/common/components/FormModal';
+import Form from 'flarum/common/components/Form';
 import Button from 'flarum/common/components/Button';
 
 import Stream from 'flarum/common/utils/Stream';
 import withAttr from 'flarum/common/utils/withAttr';
 import ItemList from 'flarum/common/utils/ItemList';
+import haptic from 'flarum/common/utils/haptic';
 
-export default class FlagPostModal extends Modal {
+export default class FlagPostModal extends FormModal {
   oninit(vnode) {
     super.oninit(vnode);
 
@@ -28,31 +30,31 @@ export default class FlagPostModal extends Modal {
     if (this.success) {
       return (
         <div className="Modal-body">
-          <div className="Form Form--centered">
+          <Form className="Form--centered">
             <p className="helpText">{app.translator.trans('flarum-flags.forum.flag_post.confirmation_message')}</p>
-            <div className="Form-group">
+            <div className="Form-group Form-controls">
               <Button className="Button Button--primary Button--block" onclick={this.hide.bind(this)}>
                 {app.translator.trans('flarum-flags.forum.flag_post.dismiss_button')}
               </Button>
             </div>
-          </div>
+          </Form>
         </div>
       );
     }
 
     return (
       <div className="Modal-body">
-        <div className="Form Form--centered">
+        <Form className="Form--centered">
           <div className="Form-group">
             <div>{this.flagReasons().toArray()}</div>
           </div>
 
-          <div className="Form-group">
+          <div className="Form-group Form-controls">
             <Button className="Button Button--primary Button--block" type="submit" loading={this.loading} disabled={!this.reason()}>
               {app.translator.trans('flarum-flags.forum.flag_post.submit_button')}
             </Button>
           </div>
-        </div>
+        </Form>
       </div>
     );
   }
@@ -90,9 +92,11 @@ export default class FlagPostModal extends Modal {
           onclick={withAttr('value', this.reason)}
         />
         <strong>{app.translator.trans('flarum-flags.forum.flag_post.reason_inappropriate_label')}</strong>
-        {app.translator.trans('flarum-flags.forum.flag_post.reason_inappropriate_text', {
-          a: guidelinesUrl ? <a href={guidelinesUrl} target="_blank" /> : undefined,
-        })}
+        {guidelinesUrl
+          ? app.translator.trans('flarum-flags.forum.flag_post.reason_inappropriate_text', {
+              a: <a href={guidelinesUrl} target="_blank" />,
+            })
+          : app.translator.trans('flarum-flags.forum.flag_post.reason_inappropriate_text_no_guidelines')}
         {this.reason() === 'inappropriate' && (
           <textarea
             className="FormControl"
@@ -141,6 +145,7 @@ export default class FlagPostModal extends Modal {
   onsubmit(e) {
     e.preventDefault();
 
+    haptic('warning');
     this.loading = true;
 
     app.store
@@ -150,13 +155,14 @@ export default class FlagPostModal extends Modal {
           reason: this.reason() === 'other' ? null : this.reason(),
           reasonDetail: this.reasonDetail(),
           relationships: {
-            user: app.session.user,
             post: this.attrs.post,
           },
         },
         { errorHandler: this.onerror.bind(this) }
       )
-      .then(() => (this.success = true))
+      .then(() => {
+        this.success = true;
+      })
       .catch(() => {})
       .then(this.loaded.bind(this));
   }

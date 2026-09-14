@@ -21,7 +21,7 @@ class UserData implements ExtenderInterface
     protected array $removeUserColumns = [];
     protected array $piiKeysForSerialization = [];
 
-    public function extend(Container $container, Extension $extension = null)
+    public function extend(Container $container, ?Extension $extension = null): void
     {
         foreach ($this->types as $type) {
             DataProcessor::addType($type, $extension?->getId());

@@ -9,13 +9,15 @@
 
 namespace Flarum\Gdpr\Notifications;
 
+use Flarum\Database\AbstractModel;
 use Flarum\Gdpr\Models\Export;
+use Flarum\Locale\TranslatorInterface;
+use Flarum\Notification\AlertableInterface;
 use Flarum\Notification\Blueprint\BlueprintInterface;
 use Flarum\Notification\MailableInterface;
 use Flarum\User\User;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
-class ExportAvailableBlueprint implements BlueprintInterface, MailableInterface
+class ExportAvailableBlueprint implements BlueprintInterface, MailableInterface, AlertableInterface
 {
     /**
      * @var Export
@@ -37,12 +39,12 @@ class ExportAvailableBlueprint implements BlueprintInterface, MailableInterface
         return $this->export->actor;
     }
 
-    public function getSubject(): Export
+    public function getSubject(): ?AbstractModel
     {
         return $this->export;
     }
 
-    public function getData(): array
+    public function getData(): mixed
     {
         return [
             'export' => $this->export->id,
@@ -59,9 +61,9 @@ class ExportAvailableBlueprint implements BlueprintInterface, MailableInterface
         return Export::class;
     }
 
-    public function getEmailView(): array
+    public function getEmailViews(): array
     {
-        return ['text' => 'flarum-gdpr::export-available'];
+        return ['text' => 'flarum-gdpr::email.plain.export-available', 'html' => 'flarum-gdpr::email.html.export-available'];
     }
 
     public function getEmailSubject(TranslatorInterface $translator): string

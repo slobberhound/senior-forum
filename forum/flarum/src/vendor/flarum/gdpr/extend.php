@@ -9,14 +9,9 @@
 
 namespace Flarum\Gdpr;
 
-use Flarum\Api\Controller\ShowForumController;
-use Flarum\Api\Controller\ShowUserController;
-use Flarum\Api\Serializer\BasicUserSerializer;
-use Flarum\Api\Serializer\ForumSerializer;
-use Flarum\Api\Serializer\UserSerializer;
+use Flarum\Api\Endpoint;
+use Flarum\Api\Resource;
 use Flarum\Extend;
-use Flarum\Gdpr\Api\Serializer\ExportSerializer;
-use Flarum\Gdpr\Api\Serializer\RequestErasureSerializer;
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\User\User;
 
@@ -35,44 +30,31 @@ return [
         ->get('/gdpr/export/{file}', 'gdpr.export', Http\Controller\ExportController::class)
         ->get('/gdpr/erasure/confirm/{token}', 'gdpr.erasure.confirm', Http\Controller\ConfirmErasureController::class),
 
-    (new Extend\Routes('api'))
-        ->remove('users.delete')
-        ->delete('/users/{id}', 'users.delete', Api\Controller\DeleteUserController::class)
-        ->delete('/users/{id}/gdpr/{mode}', 'users.delete.mode', Api\Controller\DeleteUserController::class)
-        ->post('/gdpr/export', 'gdpr.request-export', Api\Controller\RequestExportController::class)
-        ->get('/user-erasure-requests', 'gdpr.erasure.index', Api\Controller\ListErasureRequestsController::class)
-        ->post('/user-erasure-requests', 'gdpr.erasure.create', Api\Controller\CreateErasureRequestController::class)
-        ->patch('/user-erasure-requests/{id}', 'gdpr.erasure.process', Api\Controller\UpdateErasureRequestController::class)
-        ->delete('/user-erasure-requests/{id}', 'gdpr.erasure.cancel', Api\Controller\DeleteErasureRequestController::class)
-        ->get('/gdpr/datatypes', 'gdpr.datatypes.index', Api\Controller\ListDataTypesController::class)
-        ->get('/gdpr/datatypes/user-columns', 'gdpr.datatypes.user-columns', Api\Controller\ListUserColumnsDataController::class),
-
     (new Extend\Notification())
-        ->type(Notifications\ExportAvailableBlueprint::class, ExportSerializer::class, ['alert', 'email'])
-        ->type(Notifications\ConfirmErasureBlueprint::class, RequestErasureSerializer::class, ['email'])
-        ->type(Notifications\ErasureRequestCancelledBlueprint::class, RequestErasureSerializer::class, ['alert', 'email']),
+        ->type(Notifications\ExportAvailableBlueprint::class, ['alert', 'email'])
+        ->type(Notifications\ConfirmErasureBlueprint::class, ['email'])
+        ->type(Notifications\ErasureRequestCancelledBlueprint::class, ['alert', 'email']),
 
     (new Extend\Model(User::class))
         ->cast('anonymized', 'boolean')
         ->hasOne('erasureRequest', ErasureRequest::class),
 
-    (new Extend\ApiController(ShowUserController::class))
-        ->addInclude('erasureRequest'),
+    new Extend\ApiResource(Api\Resource\DataTypeResource::class),
+    new Extend\ApiResource(Api\Resource\ExportResource::class),
+    new Extend\ApiResource(Api\Resource\ErasureRequestResource::class),
 
-    (new Extend\ApiController(ShowForumController::class))
-        ->addInclude('actor.erasureRequest'),
-
-    (new Extend\ApiSerializer(ForumSerializer::class))
-        ->attributes(AddForumAttributes::class),
-
-    (new Extend\ApiSerializer(BasicUserSerializer::class))
-        ->attributes(Api\AddBasicUserAttributes::class),
-
-    (new Extend\ApiSerializer(UserSerializer::class))
-        ->attribute('canModerateExports', function (UserSerializer $serializer, User $user) {
-            return $serializer->getActor()->can('exportFor', $user);
+    (new Extend\ApiResource(Resource\UserResource::class))
+        ->endpoint(Endpoint\Show::class, function (Endpoint\Show $endpoint) {
+            return $endpoint->addDefaultInclude(['erasureRequest']);
         })
-        ->hasOne('erasureRequest', RequestErasureSerializer::class),
+        ->endpoint(Endpoint\Delete::class, Api\UserResourceDeleteEndpoint::class)
+        ->fields(Api\UserResourceFields::class),
+
+    (new Extend\ApiResource(Resource\ForumResource::class))
+        ->fields(Api\ForumResourceFields::class)
+        ->endpoint(Endpoint\Show::class, function (Endpoint\Show $endpoint) {
+            return $endpoint->addDefaultInclude(['actor.erasureRequest']);
+        }),
 
     (new Extend\Settings())
         ->default('flarum-gdpr.allow-anonymization', true)
@@ -100,5 +82,13 @@ return [
         ->disk('gdpr-export', ExportDiskConfig::class),
 
     (new Extend\Policy())
-        ->modelPolicy(User::class, Access\UserPolicy::class),
+        ->modelPolicy(User::class, Access\UserPolicy::class)
+        ->modelPolicy(ErasureRequest::class, Access\ErasureRequestPolicy::class),
+
+    (new Extend\Conditional())
+        ->whenExtensionEnabled('flarum-audit', fn () => [
+            (new \Flarum\Audit\Extend\Audit())
+                ->group('flarum-gdpr')
+                ->using(new AuditIntegration()),
+        ]),
 ];

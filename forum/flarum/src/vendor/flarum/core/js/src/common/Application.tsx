@@ -37,21 +37,27 @@ import fireApplicationError from './helpers/fireApplicationError';
 import IHistory from './IHistory';
 import IExtender from './extenders/IExtender';
 import AccessToken from './models/AccessToken';
+import SearchManager from './SearchManager';
+import { ColorScheme } from './components/ThemeMode';
+import { prepareSkipLinks } from './utils/a11y';
 
 export type FlarumScreens = 'phone' | 'tablet' | 'desktop' | 'desktop-hd';
 
 export type FlarumGenericRoute = RouteItem<any, any, any>;
 
 export interface FlarumRequestOptions<ResponseType> extends Omit<Mithril.RequestOptions<ResponseType>, 'extract'> {
-  errorHandler?: (error: RequestError) => void;
-  url: string;
-  // TODO: [Flarum 2.0] Remove deprecated option
   /**
-   * Manipulate the response text before it is parsed into JSON.
+   * Custom error handler for failed requests. Overrides the default error handler.
    *
-   * @deprecated Please use `modifyText` instead.
+   * Return `false` (sync or promise) to fall back to the default error handler.
+   * Useful for handling specific errors without displaying error alerts to the user.
+   * To always show alerts, catch the error rejected by `app.request` instead.
+   *
+   * @param error
+   * @return  `false` (sync or promise) to fall back to the default error handler.
    */
-  extract?: (responseText: string) => string;
+  errorHandler?: (error: RequestError) => void | false | Promise<void | false>;
+  url: string;
   /**
    * Manipulate the response text before it is parsed into JSON.
    *
@@ -59,6 +65,9 @@ export interface FlarumRequestOptions<ResponseType> extends Omit<Mithril.Request
    */
   modifyText?: (responseText: string) => string;
 }
+
+export type NewComponent<Comp> = new () => Comp;
+export type AsyncNewComponent<Comp> = () => Promise<any & { default: NewComponent<Comp> }>;
 
 /**
  * A valid route definition.
@@ -82,14 +91,14 @@ export type RouteItem<
       /**
        * The component to render when this route matches.
        */
-      component: new () => Comp;
+      component: NewComponent<Comp> | AsyncNewComponent<Comp>;
       /**
        * A custom resolver class.
        *
        * This should be the class itself, and **not** an instance of the
        * class.
        */
-      resolverClass?: new (component: new () => Comp, routeName: string) => DefaultResolver<Attrs, Comp, RouteArgs>;
+      resolverClass?: new (component: NewComponent<Comp> | AsyncNewComponent<Comp>, routeName: string) => DefaultResolver<Attrs, Comp, RouteArgs>;
     }
   | {
       /**
@@ -113,7 +122,7 @@ export interface RouteResolver<
    *
    * @see https://mithril.js.org/route.html#routeresolveronmatch
    */
-  onmatch(this: this, args: RouteArgs, requestedPath: string, route: string): { new (): Comp };
+  onmatch(this: this, args: RouteArgs, requestedPath: string, route: string): Promise<{ new (): Comp }>;
   /**
    * A function which renders the provided component.
    *
@@ -127,12 +136,23 @@ export interface RouteResolver<
   render?(this: this, vnode: Mithril.Vnode<Attrs, Comp>): Mithril.Children;
 }
 
+export enum MaintenanceMode {
+  NO_MAINTENANCE = 'none',
+  HIGH_MAINTENANCE = 'high',
+  LOW_MAINTENANCE = 'low',
+  SAFE_MODE = 'safe',
+}
+
 export interface ApplicationData {
   apiDocument: ApiPayload | null;
   locale: string;
   locales: Record<string, string>;
   resources: SavedModelData[];
   session: { userId: number; csrfToken: string };
+  /** Token representing the compiled asset revisions the page booted with. */
+  assetsRevision?: string;
+  maintenanceMode?: MaintenanceMode;
+  bisecting?: boolean;
   [key: string]: unknown;
 }
 
@@ -164,6 +184,20 @@ export default class Application {
   initializers: ItemList<(app: this) => void> = new ItemList();
 
   /**
+   * An ordered list of chunk loaders to prefetch once the app is idle after
+   * booting.
+   *
+   * Lazily-loaded (code-split) components add a network round-trip the first
+   * time their route is visited. Registering their loader here warms the chunk
+   * in the background so that, by the time the user navigates to it, the
+   * dynamic import resolves from cache instead of blocking on a request.
+   *
+   * Each item is a thunk that triggers the load — a function returning the
+   * dynamic import of the chunk (the same loader passed to a lazy route).
+   */
+  prefetch: ItemList<() => Promise<unknown>> = new ItemList();
+
+  /**
    * The app's session.
    *
    * Stores info about the current user.
@@ -187,6 +221,8 @@ export default class Application {
     groups: Group,
     notifications: Notification,
   });
+
+  search!: SearchManager;
 
   /**
    * A local cache that can be used to store data at the application level, so
@@ -237,8 +273,12 @@ export default class Application {
 
   data!: ApplicationData;
 
+  allowUserColorScheme!: boolean;
+
+  colorScheme!: ColorScheme | string;
+
   refs: Record<string, string> = {
-    fontawesome: 'https://fontawesome.com/v5/search?o=r&m=free',
+    fontawesome: 'https://fontawesome.com/icons?o=r&m=free',
   };
 
   private _title: string = '';
@@ -295,22 +335,32 @@ export default class Application {
 
   initialRoute!: string;
 
+  /**
+   * @internal
+   */
+  public currentInitializerExtension: string | null = null;
+
+  private handledErrors: { extension: null | string; errorId: string; error: any }[] = [];
+
+  private beforeMounts: (() => void)[] = [];
+
   public load(payload: Application['data']) {
     this.data = payload;
     this.translator.setLocale(payload.locale);
   }
 
-  public boot() {
+  protected initialize(): CallableFunction[] {
     const caughtInitializationErrors: CallableFunction[] = [];
 
     this.initializers.toArray().forEach((initializer) => {
+      this.currentInitializerExtension = initializer.itemName.includes('/')
+        ? initializer.itemName.replace(/(\/flarum-ext-)|(\/flarum-)/g, '-')
+        : initializer.itemName;
+
       try {
         initializer(this);
       } catch (e) {
-        const extension = initializer.itemName.includes('/')
-          ? initializer.itemName.replace(/(\/flarum-ext-)|(\/flarum-)/g, '-')
-          : initializer.itemName;
-
+        const extension = this.currentInitializerExtension;
         caughtInitializationErrors.push(() =>
           fireApplicationError(
             extractText(app.translator.trans('core.lib.error.extension_initialiation_failed_message', { extension })),
@@ -321,19 +371,70 @@ export default class Application {
       }
     });
 
+    return caughtInitializationErrors;
+  }
+
+  public boot() {
+    const caughtInitializationErrors: CallableFunction[] = this.initialize();
+
     this.store.pushPayload({ data: this.data.resources });
 
     this.forum = this.store.getById('forums', '1')!;
 
     this.session = new Session(this.store.getById<User>('users', String(this.data.session.userId)) ?? null, this.data.session.csrfToken);
 
+    this.runBeforeMount();
+
     this.mount();
 
     this.registerConnectivityListeners();
 
+    this.watchIconFonts();
+
     this.initialRoute = window.location.href;
 
     caughtInitializationErrors.forEach((handler) => handler());
+  }
+
+  /**
+   * When the icons come from a Kit or CDN, they hold a blank placeholder font
+   * until the remote stylesheet arrives. The backend wires a rescue — rebinding
+   * the icons to the bundled fonts — to `onerror` on the remote tags, but some
+   * failures never produce an error event: a kit script that loads fine while
+   * its own stylesheet request is blocked, or a connection that hangs rather
+   * than dying. This watchdog covers those. Firing by mistake is harmless: the
+   * remote faces are declared later than the rescued ones whenever they do turn
+   * up, so the icons simply upgrade in place.
+   */
+  protected watchIconFonts(): void {
+    const rescue = (window as any).flarumRescueIconFonts;
+
+    // Only defined by the backend when the icons are remote.
+    if (typeof rescue !== 'function') return;
+
+    setTimeout(() => {
+      // An SVG kit registers no fonts at all — its presence shows in the DOM.
+      if (document.querySelector('svg.svg-inline--fa')) return;
+
+      // The compiled CSS declares three FontAwesome faces of its own (two
+      // blank, one brands). Anything beyond those means a remote stylesheet
+      // arrived and there is nothing to rescue.
+      let faces = 0;
+      document.fonts.forEach((font) => {
+        if (font.family.replace(/['"]/g, '').startsWith('Font Awesome')) faces++;
+      });
+
+      if (faces <= 3) rescue();
+    }, 5000);
+  }
+
+  public beforeMount(callback: () => void) {
+    this.beforeMounts.push(callback);
+  }
+
+  protected runBeforeMount(): void {
+    this.beforeMounts.forEach((callback) => callback());
+    this.beforeMounts = [];
   }
 
   public bootExtensions(extensions: Record<string, { extend?: IExtender[] }>) {
@@ -358,6 +459,21 @@ export default class Application {
 
     this.drawer = new Drawer();
 
+    // Mithril matches routes on the exact pathname and does not tolerate a trailing
+    // slash (e.g. `/d/123-foo/`), so a shared or linked URL with one matches no route
+    // and falls through to the default route, landing the user on the homepage. Strip
+    // it before routing so the URL resolves the same as its slash-less form, mirroring
+    // the server-side strip in `ResolveRoute`. Only applies to path-routed apps (the
+    // forum); hash-routed apps (admin) keep their route in the fragment, so the
+    // pathname is irrelevant and the homepage (`basePath + '/'`) must be left alone.
+    if (m.route.prefix === '') {
+      const { pathname, search, hash } = window.location;
+
+      if (pathname !== basePath + '/' && pathname.length > 1 && pathname.endsWith('/')) {
+        window.history.replaceState(window.history.state, '', pathname.replace(/\/+$/, '') + search + hash);
+      }
+    }
+
     m.route(document.getElementById('content')!, basePath + '/', mapRoutes(this.routes, basePath));
 
     const appEl = document.getElementById('app')!;
@@ -381,7 +497,63 @@ export default class Application {
 
     document.body.classList.add('ontouchstart' in window ? 'touch' : 'no-touch');
 
+    this.initColorScheme();
+
     liveHumanTimes();
+
+    prepareSkipLinks();
+  }
+
+  private initColorScheme(forumDefault: string | null = null): void {
+    forumDefault ??= app.forum.attribute('colorScheme') ?? 'auto';
+    this.allowUserColorScheme = forumDefault === 'auto';
+    const userConfiguredPreference = this.session.user?.preferences()?.colorScheme;
+
+    let scheme;
+
+    if (this.allowUserColorScheme) {
+      scheme = userConfiguredPreference ?? (this.session.user ? undefined : sessionStorage.getItem('colorScheme') ?? undefined);
+    }
+
+    scheme ||= forumDefault;
+
+    this.setColorScheme(scheme);
+
+    // Listen for browser color scheme changes and update the theme accordingly
+    if (this.allowUserColorScheme) {
+      this.watchSystemColorSchemePreference(() => {
+        this.initColorScheme(forumDefault);
+      });
+    }
+  }
+
+  getSystemColorSchemePreference(): ColorScheme | string {
+    let colorScheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+
+    if (window.matchMedia('(prefers-contrast: more)').matches) {
+      colorScheme += '-hc';
+    }
+
+    return colorScheme;
+  }
+
+  watchSystemColorSchemePreference(callback: () => void): void {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', callback);
+    window.matchMedia('(prefers-contrast: more)').addEventListener('change', callback);
+  }
+
+  setColorScheme(scheme: ColorScheme | string): void {
+    this.colorScheme = scheme;
+
+    if (scheme === ColorScheme.Auto) {
+      scheme = this.getSystemColorSchemePreference();
+    }
+
+    document.documentElement.setAttribute('data-theme', scheme);
+  }
+
+  setColoredHeader(value: boolean): void {
+    document.documentElement.setAttribute('data-colored-header', value ? 'true' : 'false');
   }
 
   /**
@@ -464,7 +636,7 @@ export default class Application {
   }
 
   protected transformRequestOptions<ResponseType>(flarumOptions: FlarumRequestOptions<ResponseType>): InternalFlarumRequestOptions<ResponseType> {
-    const { background, deserialize, extract, modifyText, ...tmpOptions } = { ...flarumOptions };
+    const { background, deserialize, modifyText, ...tmpOptions } = { ...flarumOptions };
 
     // Unless specified otherwise, requests should run asynchronously in the
     // background, so that they don't prevent redraws from occurring.
@@ -475,11 +647,6 @@ export default class Application {
     // error message to the user instead.
 
     const defaultDeserialize = (response: string) => response as ResponseType;
-
-    // When extracting the data from the response, we can check the server
-    // response code and show an error message to the user if something's gone
-    // awry.
-    const originalExtract = modifyText || extract;
 
     const options: InternalFlarumRequestOptions<ResponseType> = {
       background: background ?? defaultBackground,
@@ -504,11 +671,14 @@ export default class Application {
       options.method = 'POST';
     }
 
+    // When extracting the data from the response, we can check the server
+    // response code and show an error message to the user if something's gone
+    // awry.
     options.extract = (xhr: XMLHttpRequest) => {
       let responseText;
 
-      if (originalExtract) {
-        responseText = originalExtract(xhr.responseText);
+      if (modifyText) {
+        responseText = modifyText(xhr.responseText);
       } else {
         responseText = xhr.responseText;
       }
@@ -522,6 +692,8 @@ export default class Application {
       if (xhr.getResponseHeader) {
         const csrfToken = xhr.getResponseHeader('X-CSRF-Token');
         if (csrfToken) app.session.csrfToken = csrfToken;
+
+        this.checkAssetsRevision(xhr.getResponseHeader('X-Flarum-Assets-Revision'));
       }
 
       try {
@@ -536,6 +708,20 @@ export default class Application {
     };
 
     return options;
+  }
+
+  /**
+   * Compare the asset revision reported by the server (on every API response) with
+   * the one the page booted with. If they differ, the forum's JS/CSS has been
+   * rebuilt since this page loaded.
+   *
+   * No-op in the base application; the forum app overrides this to prompt the user
+   * to reload. The admin app intentionally does not.
+   *
+   * @param _serverRevision The asset revision reported by the server, or null.
+   */
+  public checkAssetsRevision(_serverRevision: string | null): void {
+    // Overridden by ForumApplication.
   }
 
   /**
@@ -608,7 +794,10 @@ export default class Application {
   /**
    * By default, show an error alert, and log the error to the console.
    */
-  protected requestErrorCatch<ResponseType>(error: RequestError, customErrorHandler: FlarumRequestOptions<ResponseType>['errorHandler']) {
+  protected async requestErrorCatch<ResponseType>(
+    error: RequestError,
+    customErrorHandler: FlarumRequestOptions<ResponseType>['errorHandler']
+  ): Promise<never> {
     // the details property is decoded to transform escaped characters such as '\n'
     const formattedErrors = error.response?.errors?.map((e) => decodeURI(e.detail ?? '')) ?? [];
 
@@ -654,7 +843,11 @@ export default class Application {
         break;
 
       default:
-        if (this.requestWasCrossOrigin(error)) {
+        const code = error.response?.errors?.[0]?.code;
+
+        if (code === 'db_error' && app.session.user?.isAdmin()) {
+          content = app.translator.trans('core.lib.error.db_error_message');
+        } else if (this.requestWasCrossOrigin(error)) {
           content = app.translator.trans('core.lib.error.generic_cross_origin_message');
         } else {
           content = app.translator.trans('core.lib.error.generic_message');
@@ -673,9 +866,17 @@ export default class Application {
       ],
     };
 
+    // Use the default error handler if no custom one was provided OR if we're handling falling back to the default.
+    let useDefaultHandler = !customErrorHandler;
+
     if (customErrorHandler) {
-      customErrorHandler(error);
-    } else {
+      const output = await customErrorHandler(error);
+
+      // If the custom handler returned false, we should fall back to the default handler.
+      useDefaultHandler = output === false;
+    }
+
+    if (useDefaultHandler) {
       this.requestErrorDefaultHandler(error, isDebug, formattedErrors);
     }
 
@@ -691,7 +892,7 @@ export default class Application {
    * @protected
    */
   protected requestWasCrossOrigin(error: RequestError): boolean {
-    return new URL(error.options.url, document.baseURI).origin !== window.location.origin;
+    return new URL(error.options?.url, document.baseURI).origin !== window.location.origin;
   }
 
   protected requestErrorDefaultHandler(e: unknown, isDebug: boolean, formattedErrors: string[]): void {
@@ -711,7 +912,9 @@ export default class Application {
         console.groupEnd();
       }
 
-      if (e.alert) {
+      if (e.status === 500 && isDebug) {
+        app.modal.show(RequestErrorModal, { error: e, formattedError: formattedErrors });
+      } else if (e.alert) {
         if (e.status === 0) {
           // A connection problem produces a single alert, even if several
           // parallel requests fail at once.
@@ -820,5 +1023,13 @@ export default class Application {
     const prefix = m.route.prefix === '' ? this.forum.attribute('basePath') : '';
 
     return prefix + url + (queryString ? '?' + queryString : '');
+  }
+
+  public handleErrorOnce(extension: null | string, errorId: string, userTitle: string, consoleTitle: string, error: any) {
+    if (this.handledErrors.some((e) => e.errorId === errorId)) return;
+
+    this.handledErrors.push({ extension, errorId, error });
+
+    fireApplicationError(userTitle, consoleTitle, error);
   }
 }

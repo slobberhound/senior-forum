@@ -11,10 +11,10 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Database\Schema\Builder;
 
 return [
-    'up'   => function (Builder $schema) {
-        if (!$schema->hasColumn('gdpr_erasure', 'confirmation_ip')) {
+    'up' => function (Builder $schema) {
+        if (! $schema->hasColumn('gdpr_erasure', 'confirmation_ip')) {
             $schema->table('gdpr_erasure', function (Blueprint $table) {
-                $table->string('confirmation_ip')->nullable();
+                $table->string('confirmation_ip', 45)->nullable();
             });
         }
     },

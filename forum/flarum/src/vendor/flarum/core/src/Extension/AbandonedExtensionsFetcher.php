@@ -11,14 +11,14 @@ namespace Flarum\Extension;
 
 use Flarum\Foundation\Application;
 use Flarum\Group\Group;
-use Flarum\Mail\Job\SendRawEmailJob;
+use Flarum\Locale\TranslatorInterface;
+use Flarum\Mail\Job\SendAbandonedExtensionsEmailJob;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Contracts\Queue\Queue;
 use RuntimeException;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
 class AbandonedExtensionsFetcher
 {
@@ -27,43 +27,13 @@ class AbandonedExtensionsFetcher
 
     protected const SOURCE_URL = 'https://raw.githubusercontent.com/flarum/abandoned-extensions/main/abandoned.json';
 
-    /**
-     * @var ExtensionManager
-     */
-    protected $extensions;
-
-    /**
-     * @var SettingsRepositoryInterface
-     */
-    protected $settings;
-
-    /**
-     * @var Client
-     */
-    protected $client;
-
-    /**
-     * @var Queue
-     */
-    protected $queue;
-
-    /**
-     * @var TranslatorInterface
-     */
-    protected $translator;
-
     public function __construct(
-        ExtensionManager $extensions,
-        SettingsRepositoryInterface $settings,
-        Client $client,
-        Queue $queue,
-        TranslatorInterface $translator
+        protected ExtensionManager $extensions,
+        protected SettingsRepositoryInterface $settings,
+        protected Client $client,
+        protected Queue $queue,
+        protected TranslatorInterface $translator,
     ) {
-        $this->extensions = $extensions;
-        $this->settings = $settings;
-        $this->client = $client;
-        $this->queue = $queue;
-        $this->translator = $translator;
     }
 
     /**
@@ -143,23 +113,36 @@ class AbandonedExtensionsFetcher
             $q->where('id', Group::ADMINISTRATOR_ID);
         })->get();
 
-        $lines = array_map(function (string $package) use ($map) {
-            $replacement = $map[$package]['replacement'] ?? null;
+        $forumTitle = $this->settings->get('forum_title', '');
+        $defaultLocale = $this->settings->get('default_locale');
+        $previousLocale = $this->translator->getLocale();
 
-            return $replacement
-                ? $this->translator->trans('core.email.abandoned_extensions.line_with_replacement', compact('package', 'replacement'))
-                : $this->translator->trans('core.email.abandoned_extensions.line_no_replacement', compact('package'));
-        }, $newPackages);
+        try {
+            foreach ($admins as $admin) {
+                $locale = $admin->getPreference('locale') ?? $defaultLocale;
+                $this->translator->setLocale($locale);
 
-        $subject = $this->translator->trans('core.email.abandoned_extensions.subject');
+                $lines = array_map(function (string $package) use ($map) {
+                    $replacement = $map[$package]['replacement'] ?? null;
 
-        foreach ($admins as $admin) {
-            $body = $this->translator->trans('core.email.abandoned_extensions.body', [
-                'username' => $admin->display_name,
-                'extensions' => implode("\n", $lines),
-            ]);
+                    return $replacement
+                        ? $this->translator->trans('core.email.abandoned_extensions.line_with_replacement', compact('package', 'replacement'))
+                        : $this->translator->trans('core.email.abandoned_extensions.line_no_replacement', compact('package'));
+                }, $newPackages);
 
-            $this->queue->push(new SendRawEmailJob($admin->email, $subject, $body));
+                $subject = $this->translator->trans('core.email.abandoned_extensions.subject');
+
+                $this->queue->push(new SendAbandonedExtensionsEmailJob(
+                    email: $admin->email,
+                    username: $admin->display_name,
+                    subject: $subject,
+                    extensionLines: $lines,
+                    forumTitle: $forumTitle,
+                    locale: $locale,
+                ));
+            }
+        } finally {
+            $this->translator->setLocale($previousLocale);
         }
     }
 

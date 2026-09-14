@@ -10,82 +10,95 @@
 namespace Flarum\Frontend\Content;
 
 use Flarum\Foundation\Config;
+use Flarum\Frontend\Assets as FrontendAssets;
 use Flarum\Frontend\Compiler\CompilerInterface;
 use Flarum\Frontend\Document;
+use Flarum\Frontend\RecompileFrontendAssets;
+use Flarum\Locale\LocaleManager;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Arr;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 class Assets
 {
-    /**
-     * @var Container
-     */
-    protected $container;
+    protected FrontendAssets $assets;
+    protected FrontendAssets $commonAssets;
 
-    /**
-     * @var Config
-     */
-    protected $config;
-
-    /**
-     * @var \Flarum\Frontend\Assets
-     */
-    protected $assets;
-
-    public function __construct(Container $container, Config $config)
-    {
-        $this->container = $container;
-        $this->config = $config;
+    public function __construct(
+        protected Container $container,
+        protected Config $config
+    ) {
     }
 
     /**
      * Sets the frontend to generate assets for.
      *
-     * @param string $name frontend name
-     * @return $this
      * @throws \Illuminate\Contracts\Container\BindingResolutionException
      */
-    public function forFrontend(string $name): Assets
+    public function forFrontend(string $name): self
     {
         $this->assets = $this->container->make('flarum.assets.'.$name);
+        $this->commonAssets = $this->container->make('flarum.assets.common');
 
         return $this;
     }
 
-    public function __invoke(Document $document, Request $request)
+    public function __invoke(Document $document, Request $request): void
     {
         $locale = $request->getAttribute('locale');
+
+        // Rebuild any asset set that was flagged dirty (e.g. by an extension
+        // toggle). This runs here — in a freshly-booted request that reflects
+        // the current extension state — rather than in the toggling request,
+        // whose container predates the toggle and would bake stale sources
+        // (e.g. locale bundles without a newly-enabled extension's keys) into
+        // the manifest. The rebuild is in place: nothing is deleted, so
+        // already-served URLs keep resolving and the asset revision token only
+        // moves if the output genuinely changed.
+        $this->recompileIfDirty($this->assets);
+        $this->recompileIfDirty($this->commonAssets);
 
         $compilers = $this->assembleCompilers($locale);
 
         if ($this->config->inDebugMode()) {
-            $this->forceCommit(Arr::flatten($compilers));
+            $this->recompile(Arr::flatten($compilers));
         }
 
         $this->addAssetsToDocument($document, $compilers);
     }
 
+    protected function recompileIfDirty(FrontendAssets $assets): void
+    {
+        (new RecompileFrontendAssets(
+            $assets,
+            $this->container->make(LocaleManager::class),
+            $this->container->make('events'),
+            $this->container->make(SettingsRepositoryInterface::class)
+        ))->recompileIfDirty();
+    }
+
     /**
      * Assembles JS and CSS compilers to be used to generate frontend assets.
      *
-     * @param string|null $locale
      * @return array[]
      */
     protected function assembleCompilers(?string $locale): array
     {
-        return [
-            'js' => [$this->assets->makeJs(), $this->assets->makeLocaleJs($locale)],
+        $frontendCompilers = [
+            'js' => [$this->assets->makeJs(), $this->assets->makeLocaleJs($locale), $this->assets->makeJsDirectory()],
             'css' => [$this->assets->makeCss(), $this->assets->makeLocaleCss($locale)]
         ];
+
+        $commonCompilers = [
+            'js' => [$this->commonAssets->makeJsDirectory()],
+        ];
+
+        return array_merge_recursive($commonCompilers, $frontendCompilers);
     }
 
     /**
      * Adds URLs of frontend JS and CSS to the {@link Document} class.
-     *
-     * @param Document $document
-     * @param array $compilers
-     * @return void
      */
     protected function addAssetsToDocument(Document $document, array $compilers): void
     {
@@ -94,15 +107,17 @@ class Assets
     }
 
     /**
-     * Force compilation of assets when in debug mode.
+     * Recompile assets on every request when in debug mode, so changes show up
+     * immediately. A plain commit() recompiles from source but only writes when
+     * the output actually changed — forcing here would rewrite every bundle,
+     * sourcemap and the revision manifest on every page view.
      *
-     * @param array $compilers
+     * @param CompilerInterface[] $compilers
      */
-    protected function forceCommit(array $compilers): void
+    protected function recompile(array $compilers): void
     {
-        /** @var CompilerInterface $compiler */
         foreach ($compilers as $compiler) {
-            $compiler->commit(true);
+            $compiler->commit();
         }
     }
 

@@ -14,12 +14,11 @@ use Flarum\Gdpr\Data\Type;
 use Flarum\Gdpr\DataProcessor;
 use Flarum\Gdpr\Extend\UserData;
 use Flarum\Testing\integration\TestCase;
+use PHPUnit\Framework\Attributes\Test;
 
 class ExtenderTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function custom_data_type_can_be_added()
     {
         $this->extend(
@@ -34,9 +33,7 @@ class ExtenderTest extends TestCase
         $this->assertArrayHasKey(MyNewDataType::class, $types);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function data_type_can_be_removed()
     {
         $this->extend(
@@ -51,9 +48,7 @@ class ExtenderTest extends TestCase
         $this->assertArrayNotHasKey(Forum::class, $types);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function custom_user_column_can_be_removed()
     {
         $this->extend(
@@ -68,9 +63,7 @@ class ExtenderTest extends TestCase
         $this->assertContains('custom_column', $columns);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function custom_user_columns_can_be_removed()
     {
         $this->extend(
@@ -86,9 +79,7 @@ class ExtenderTest extends TestCase
         $this->assertContains('another_column', $columns);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function custom_user_columns_can_be_added()
     {
         $this->extend(
@@ -104,9 +95,7 @@ class ExtenderTest extends TestCase
         $this->assertContains('another_column', $columns);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function custom_pii_key_can_be_registered_via_extender()
     {
         $this->extend(
@@ -121,9 +110,7 @@ class ExtenderTest extends TestCase
         $this->assertContains('custom_pii_field', $keys);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function multiple_custom_pii_keys_can_be_registered_via_extender()
     {
         $this->extend(
@@ -139,9 +126,7 @@ class ExtenderTest extends TestCase
         $this->assertContains('field_b', $keys);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function built_in_pii_fields_are_present_without_any_extender()
     {
         $this->app();
@@ -154,9 +139,7 @@ class ExtenderTest extends TestCase
         $this->assertContains('last_ip_address', $keys);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function pii_fields_from_custom_data_type_are_included()
     {
         $this->extend(

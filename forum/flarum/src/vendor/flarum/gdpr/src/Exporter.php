@@ -88,7 +88,7 @@ class Exporter
         return $export;
     }
 
-    public function destroy(Export $export)
+    public function expire(Export $export): void
     {
         $this->storageManager->deleteStoredExport($export);
 
@@ -97,13 +97,14 @@ class Exporter
             ->where('subject_id', $export->id)
             ->update(['is_deleted' => true]);
 
-        $export->delete();
+        $export->file = null;
+        $export->save();
     }
 
     private function getTempDir(): string
     {
         $tmpDir = $this->storagePath.DIRECTORY_SEPARATOR.'tmp';
-        if (!is_dir($tmpDir)) {
+        if (! is_dir($tmpDir)) {
             mkdir($tmpDir, 0777, true);
         }
 

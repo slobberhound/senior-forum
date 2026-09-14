@@ -1,6 +1,6 @@
-/// <reference types="flarum/@types/translator-icu-rich" />
-export default class UserSuspendedNotification {
-    icon(): string;
-    href(): string;
-    content(): import("@askvortsov/rich-icu-message-formatter").NestedStringArray;
+export default class UserSuspendedNotification extends Notification<import("flarum/forum/components/Notification").INotificationAttrs> {
+    constructor();
+    content(): string | any[];
+    excerpt(): null;
 }
+import Notification from "flarum/forum/components/Notification";

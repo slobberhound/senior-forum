@@ -21,18 +21,24 @@ class AbstractJob implements ShouldQueue
     use SerializesModels;
 
     /**
-     * The name of the queue on which the job should be placed.
+     * If a serialized model on this job has been deleted between dispatch and
+     * worker pickup, treat the job as a no-op and remove it from the queue
+     * rather than calling failed(), which re-deserializes the payload and
+     * throws ModelNotFoundException a second time — producing duplicate error
+     * log entries for what is in fact a handled-correctly race.
      *
-     * This is only effective on jobs that extend `\Flarum\Queue\AbstractJob` and dispatched via Redis.
-     *
-     * @var string|null
+     * Subclasses that should be retried or marked failed in this scenario can
+     * override with `public bool $deleteWhenMissingModels = false;`.
      */
-    public static $sendOnQueue = null;
+    public bool $deleteWhenMissingModels = true;
 
+    /**
+     * Present so subclasses can safely call `parent::__construct()` (many do).
+     * Queue routing is applied when the job is pushed — see
+     * {@see \Flarum\Queue\RoutingQueue} and {@see \Flarum\Extend\Queue} — not
+     * here, so there is nothing to do at construction.
+     */
     public function __construct()
     {
-        if (static::$sendOnQueue) {
-            $this->onQueue(static::$sendOnQueue);
-        }
     }
 }

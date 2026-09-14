@@ -1,19 +1,20 @@
+import Form from 'flarum/common/components/Form';
 import app from 'flarum/forum/app';
-import Modal from 'flarum/common/components/Modal';
+import FormModal from 'flarum/common/components/FormModal';
 import Button from 'flarum/common/components/Button';
 import extractText from 'flarum/common/utils/extractText';
 import ItemList from 'flarum/common/utils/ItemList';
 import Stream from 'flarum/common/utils/Stream';
-import Mithril from 'mithril';
+import type Mithril from 'mithril';
 import type User from 'flarum/common/models/User';
 import type ErasureRequest from '../../common/models/ErasureRequest';
 
-export default class RequestErasureModal extends Modal {
-  reason: Stream<string>;
-  password: Stream<string>;
+export default class RequestErasureModal extends FormModal {
+  reason!: Stream<string>;
+  password!: Stream<string>;
   user!: User | null;
 
-  oninit(vnode: Mithril.Vnode) {
+  oninit(vnode: Mithril.Vnode<any, this>) {
     super.oninit(vnode);
 
     this.reason = Stream('');
@@ -33,7 +34,7 @@ export default class RequestErasureModal extends Modal {
   content() {
     return (
       <div className="Modal-body">
-        <div className="Form Form--centered">{this.fields().toArray()}</div>
+        <Form className="Form--centered">{this.fields().toArray()}</Form>
       </div>
     );
   }
@@ -103,6 +104,7 @@ export default class RequestErasureModal extends Modal {
               }
             }}
             placeholder={extractText(app.translator.trans('flarum-gdpr.forum.request_erasure.reason_label'))}
+            rows={6}
           ></textarea>
         </div>
       );
@@ -130,12 +132,16 @@ export default class RequestErasureModal extends Modal {
     m.redraw();
 
     if (this.user) {
-      this.user
-        .erasureRequest()
-        .delete()
+      const request = this.user.erasureRequest();
+
+      app
+        .request({
+          method: 'POST',
+          url: app.forum.attribute('apiUrl') + '/user-erasure-requests/' + request.id() + '/cancel',
+        })
         .then(() => {
           this.loading = false;
-          m.redraw();
+          app.modal.close();
         });
     }
   }
@@ -144,8 +150,6 @@ export default class RequestErasureModal extends Modal {
     // Status is set so that the proper confirmation message is displayed.
     return {
       reason: this.reason(),
-      status: 'user_confirmed',
-      relationships: { user: app.session.user },
     };
   }
 

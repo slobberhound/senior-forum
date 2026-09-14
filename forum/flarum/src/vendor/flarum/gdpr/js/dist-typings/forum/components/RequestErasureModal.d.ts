@@ -1,25 +1,20 @@
-/// <reference types="flarum/@types/translator-icu-rich" />
-import Modal from 'flarum/common/components/Modal';
+import FormModal from 'flarum/common/components/FormModal';
 import ItemList from 'flarum/common/utils/ItemList';
 import Stream from 'flarum/common/utils/Stream';
-import Mithril from 'mithril';
+import type Mithril from 'mithril';
 import type User from 'flarum/common/models/User';
-export default class RequestErasureModal extends Modal {
+export default class RequestErasureModal extends FormModal {
     reason: Stream<string>;
     password: Stream<string>;
     user: User | null;
-    oninit(vnode: Mithril.Vnode): void;
+    oninit(vnode: Mithril.Vnode<any, this>): void;
     className(): string;
-    title(): import("@askvortsov/rich-icu-message-formatter").NestedStringArray;
+    title(): string | any[];
     content(): JSX.Element;
     fields(): ItemList<Mithril.Children>;
     oncancel(e: Event): void;
     data(): {
-        reason: any;
-        status: string;
-        relationships: {
-            user: User | null;
-        };
+        reason: string;
     };
     onsubmit(e: Event): void;
 }

@@ -14,23 +14,13 @@ use Flarum\User\User;
 
 class Renamed
 {
-    /**
-     * @var \Flarum\Group\Group
-     */
-    public $group;
-
-    /**
-     * @var User
-     */
-    public $actor;
-
-    /**
-     * @param \Flarum\Group\Group $group
-     * @param User $actor
-     */
-    public function __construct(Group $group, User $actor = null)
-    {
-        $this->group = $group;
-        $this->actor = $actor;
+    public function __construct(
+        public Group $group,
+        // The previous names, captured before the rename was saved. Optional/nullable so
+        // existing listeners and callers that don't supply them keep working.
+        public ?string $oldNameSingular = null,
+        public ?string $oldNamePlural = null,
+        public ?User $actor = null
+    ) {
     }
 }

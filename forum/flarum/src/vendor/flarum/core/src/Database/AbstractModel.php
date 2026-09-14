@@ -11,10 +11,8 @@ namespace Flarum\Database;
 
 use Flarum\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model as Eloquent;
-use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
-use LogicException;
 
 /**
  * Base model class, building on Eloquent.
@@ -22,8 +20,6 @@ use LogicException;
  * Adds the ability for custom relations to be added to a model during runtime.
  * These relations behave in the same way that you would expect; they can be
  * queried, eager loaded, and accessed as an attribute.
- *
- * @property-read int|null $id
  */
 abstract class AbstractModel extends Eloquent
 {
@@ -39,41 +35,51 @@ abstract class AbstractModel extends Eloquent
      *
      * @var callable[]
      */
-    protected $afterSaveCallbacks = [];
+    protected array $afterSaveCallbacks = [];
 
     /**
      * An array of callbacks to be run once after the model is deleted.
      *
      * @var callable[]
      */
-    protected $afterDeleteCallbacks = [];
+    protected array $afterDeleteCallbacks = [];
 
     /**
      * @internal
      */
-    public static $customRelations = [];
+    public static array $customCasts = [];
 
     /**
      * @internal
      */
-    public static $customCasts = [];
+    public static array $defaults = [];
 
     /**
-     * @internal
+     * Resolved casts, keyed by model class.
+     *
+     * Eloquent asks for the casts on every attribute access, so resolving the
+     * class hierarchy each time is measurable: an index request resolved them
+     * over 130,000 times. The result only changes when an extender registers
+     * new casts, which is what flushCastsCache() is for.
+     *
+     * @var array<class-string, array<string, string>>
      */
-    public static $defaults = [];
+    protected static array $castsCache = [];
 
     /**
      * An alias for the table name, used in queries.
      *
-     * @var string|null
      * @internal
      */
-    protected $tableAlias = null;
+    protected ?string $tableAlias = null;
 
     /**
-     * {@inheritdoc}
+     * If a model has unique keys, they should be defined here.
+     *
+     * @var array<string>|null
      */
+    public ?array $uniqueKeys = null;
+
     public static function boot()
     {
         parent::boot();
@@ -91,9 +97,6 @@ abstract class AbstractModel extends Eloquent
         });
     }
 
-    /**
-     * {@inheritdoc}
-     */
     public function __construct(array $attributes = [])
     {
         $this->attributes = [];
@@ -109,81 +112,43 @@ abstract class AbstractModel extends Eloquent
         parent::__construct($attributes);
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    public function getCasts()
+    public function getCasts(): array
     {
+        if (isset(static::$castsCache[static::class])) {
+            return static::$castsCache[static::class];
+        }
+
         $casts = parent::getCasts();
 
         foreach (array_merge(array_reverse(class_parents($this)), [static::class]) as $class) {
             $casts = array_merge($casts, Arr::get(static::$customCasts, $class, []));
         }
 
-        return $casts;
+        return static::$castsCache[static::class] = $casts;
     }
 
     /**
-     * Get an attribute from the model. If nothing is found, attempt to load
-     * a custom relation method with this key.
+     * Discard the resolved casts, so that newly registered ones are picked up.
      *
-     * @param string $key
-     * @return mixed
+     * @internal
      */
-    public function getAttribute($key)
+    public static function flushCastsCache(): void
     {
-        if (! is_null($value = parent::getAttribute($key))) {
-            return $value;
-        }
-
-        // If a custom relation with this key has been set up, then we will load
-        // and return results from the query and hydrate the relationship's
-        // value on the "relationships" array.
-        if (! $this->relationLoaded($key) && ($relation = $this->getCustomRelation($key))) {
-            if (! $relation instanceof Relation) {
-                throw new LogicException(
-                    'Relationship method must return an object of type '.Relation::class
-                );
-            }
-
-            return $this->relations[$key] = $relation->getResults();
-        }
-    }
-
-    /**
-     * Get a custom relation object.
-     *
-     * @param string $name
-     * @return mixed
-     */
-    protected function getCustomRelation($name)
-    {
-        foreach (array_merge([static::class], class_parents($this)) as $class) {
-            $relation = Arr::get(static::$customRelations, $class.".$name", null);
-            if (! is_null($relation)) {
-                return $relation($this);
-            }
-        }
+        static::$castsCache = [];
     }
 
     /**
      * Register a callback to be run once after the model is saved.
-     *
-     * @param callable $callback
-     * @return void
      */
-    public function afterSave($callback)
+    public function afterSave(callable $callback): void
     {
         $this->afterSaveCallbacks[] = $callback;
     }
 
     /**
      * Register a callback to be run once after the model is deleted.
-     *
-     * @param callable $callback
-     * @return void
      */
-    public function afterDelete($callback)
+    public function afterDelete(callable $callback): void
     {
         $this->afterDeleteCallbacks[] = $callback;
     }
@@ -191,7 +156,7 @@ abstract class AbstractModel extends Eloquent
     /**
      * @return callable[]
      */
-    public function releaseAfterSaveCallbacks()
+    public function releaseAfterSaveCallbacks(): array
     {
         $callbacks = $this->afterSaveCallbacks;
 
@@ -203,7 +168,7 @@ abstract class AbstractModel extends Eloquent
     /**
      * @return callable[]
      */
-    public function releaseAfterDeleteCallbacks()
+    public function releaseAfterDeleteCallbacks(): array
     {
         $callbacks = $this->afterDeleteCallbacks;
 
@@ -213,19 +178,11 @@ abstract class AbstractModel extends Eloquent
     }
 
     /**
-     * {@inheritdoc}
+     * @inheritDoc
      */
-    public function __call($method, $arguments)
-    {
-        if ($relation = $this->getCustomRelation($method)) {
-            return $relation;
-        }
-
-        return parent::__call($method, $arguments);
-    }
-
     public function newModelQuery()
     {
+        /** @var \Illuminate\Database\Eloquent\Builder<static> $query */
         $query = parent::newModelQuery();
 
         if ($this->tableAlias) {
@@ -244,7 +201,7 @@ abstract class AbstractModel extends Eloquent
         return ($this->tableAlias ?? $this->getTable()).'.'.$column;
     }
 
-    public function withTableAlias(callable $callback)
+    public function withTableAlias(callable $callback): mixed
     {
         static $aliasCount = 0;
         $this->tableAlias = 'flarum_reserved_'.++$aliasCount;
@@ -256,11 +213,20 @@ abstract class AbstractModel extends Eloquent
         return $result;
     }
 
-    /**
-     * @param \Illuminate\Support\Collection|array $models
-     */
-    public function newCollection($models = [])
+    // @phpstan-ignore-next-line
+    public function newCollection(array $models = []): Collection
     {
+        // @phpstan-ignore-next-line
         return new Collection($models);
+    }
+
+    public function __sleep()
+    {
+        // Closures cannot be serialized.
+        // We should not need them if we are serializing a model.
+        $this->afterSaveCallbacks = [];
+        $this->afterDeleteCallbacks = [];
+
+        return parent::__sleep();
     }
 }

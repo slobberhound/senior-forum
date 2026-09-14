@@ -2,4 +2,3 @@ forum/flarum/src/vendor/
 forum/flarum/src/storage/
 .env
 .DS_Store
-forum/postgres/.env

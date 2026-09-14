@@ -9,44 +9,34 @@
 
 namespace Flarum\Mentions\Formatter;
 
+use Flarum\Database\AbstractModel;
 use Flarum\Tags\Tag;
 use s9e\TextFormatter\Utils;
 
 class UnparseTagMentions
 {
-    /**
-     * Configure rendering for user mentions.
-     *
-     * @param string|null $xml
-     * @param mixed $context
-     * @return mixed $xml to be unparsed
-     */
-    public function __invoke($context, $xml)
+    public function __invoke(mixed $context, ?string $xml): ?string
     {
         if ($xml === null) {
-            return $xml;
+            return null;
         }
 
-        $xml = $this->updateTagMentionTags($context, $xml);
-        $xml = $this->unparseTagMentionTags($xml);
-
-        return $xml;
+        return $this->unparseTagMentionTags(
+            $this->updateTagMentionTags($context, $xml)
+        );
     }
 
     /**
      * Updates XML user mention tags before unparsing so that unparsing uses new tag names.
-     *
-     * @param mixed $context
-     * @param string $xml : Parsed text.
-     * @return string $xml : Updated XML tags;
      */
-    protected function updateTagMentionTags($context, string $xml): string
+    protected function updateTagMentionTags(mixed $context, string $xml): string
     {
         return Utils::replaceAttributes($xml, 'TAGMENTION', function (array $attributes) use ($context) {
             /** @var Tag|null $tag */
-            $tag = ($context && isset($context->getRelations()['mentionsTags']))
-                ? $context->mentionsTags->find($attributes['id'])
-                : Tag::query()->find($attributes['id']);
+            $tag = match (true) {
+                $context instanceof AbstractModel && $context->relationLoaded('mentionsTags') => $context->mentionsTags->find($attributes['id']), // @phpstan-ignore-line
+                default => Tag::query()->find($attributes['id']),
+            };
 
             if ($tag) {
                 $attributes['tagname'] = $tag->name;
@@ -59,20 +49,17 @@ class UnparseTagMentions
 
     /**
      * Transforms tag mention tags from XML to raw unparsed content with updated name.
-     *
-     * @param string $xml : Parsed text.
-     * @return string : Unparsed text.
      */
     protected function unparseTagMentionTags(string $xml): string
     {
         $tagName = 'TAGMENTION';
 
-        if (strpos($xml, $tagName) === false) {
+        if (! str_contains($xml, $tagName)) {
             return $xml;
         }
 
         return preg_replace(
-            '/<'.preg_quote($tagName).'\b[^>]*(?=\bid="([0-9]+)")[^>]*(?=\bslug="(.*)")[^>]*>@[^<]+<\/'.preg_quote($tagName).'>/U',
+            '/<'.preg_quote($tagName, '/').'\b[^>]*(?=\bid="([0-9]+)")[^>]*(?=\bslug="(.*)")[^>]*>@[^<]+<\/'.preg_quote($tagName, '/').'>/U',
             '#$2',
             $xml
         );

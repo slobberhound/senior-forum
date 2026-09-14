@@ -9,48 +9,57 @@
 
 namespace Flarum\Formatter;
 
+use Flarum\Foundation\Config;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Flarum\User\User;
 use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Contracts\Filesystem\Cloud;
+use Illuminate\Contracts\Filesystem\Factory;
 use Psr\Http\Message\ServerRequestInterface;
 use s9e\TextFormatter\Configurator;
+use s9e\TextFormatter\Parser;
 use s9e\TextFormatter\Renderer;
 use s9e\TextFormatter\Unparser;
 use s9e\TextFormatter\Utils;
 
 class Formatter
 {
-    protected $configurationCallbacks = [];
-
-    protected $parsingCallbacks = [];
-
-    protected $unparsingCallbacks = [];
-
-    protected $renderingCallbacks = [];
+    protected array $configurationCallbacks = [];
+    protected array $parsingCallbacks = [];
+    protected array $unparsingCallbacks = [];
+    protected array $renderingCallbacks = [];
 
     /**
-     * @var Repository
+     * The forum's own host and base path, worked out once per request.
+     *
+     * @var array{host: string, path: string}|null
      */
-    protected $cache;
+    protected ?array $forumOrigin = null;
 
     /**
-     * @var string
+     * The forum's favicon URL, or null if there isn't one.
+     *
+     * `false` means "not looked up yet", since null is a real answer here.
      */
-    protected $cacheDir;
+    protected string|false|null $faviconUrl = false;
 
     /**
-     * @param Repository $cache
-     * @param string $cacheDir
+     * `$config` is optional because extensions subclass this and call
+     * `parent::__construct()` with the two arguments that existed before it
+     * was added. When it is absent the forum's address is resolved from the
+     * container instead, so those subclasses keep working untouched.
      */
-    public function __construct(Repository $cache, $cacheDir)
-    {
-        $this->cache = $cache;
-        $this->cacheDir = $cacheDir;
+    public function __construct(
+        protected Repository $cache,
+        protected string $cacheDir,
+        protected ?Config $config = null
+    ) {
     }
 
     /**
      * @internal
      */
-    public function addConfigurationCallback($callback)
+    public function addConfigurationCallback(callable $callback): void
     {
         $this->configurationCallbacks[] = $callback;
     }
@@ -58,7 +67,7 @@ class Formatter
     /**
      * @internal
      */
-    public function addParsingCallback($callback)
+    public function addParsingCallback(callable $callback): void
     {
         $this->parsingCallbacks[] = $callback;
     }
@@ -66,7 +75,7 @@ class Formatter
     /**
      * @internal
      */
-    public function addUnparsingCallback($callback)
+    public function addUnparsingCallback(callable $callback): void
     {
         $this->unparsingCallbacks[] = $callback;
     }
@@ -74,20 +83,12 @@ class Formatter
     /**
      * @internal
      */
-    public function addRenderingCallback($callback)
+    public function addRenderingCallback(callable $callback): void
     {
         $this->renderingCallbacks[] = $callback;
     }
 
-    /**
-     * Parse text.
-     *
-     * @param string $text
-     * @param mixed $context
-     * @param User|null $user
-     * @return string the parsed XML
-     */
-    public function parse($text, $context = null, User $user = null)
+    public function parse(string $text, mixed $context = null, ?User $user = null): string
     {
         $parser = $this->getParser($context);
 
@@ -105,15 +106,7 @@ class Formatter
         return $parser->parse($text);
     }
 
-    /**
-     * Render parsed XML.
-     *
-     * @param string $xml
-     * @param mixed|null $context
-     * @param ServerRequestInterface|null $request
-     * @return string
-     */
-    public function render($xml, $context = null, ServerRequestInterface $request = null)
+    public function render(string $xml, mixed $context = null, ?ServerRequestInterface $request = null): string
     {
         $renderer = $this->getRenderer();
 
@@ -121,39 +114,50 @@ class Formatter
             $xml = $callback($renderer, $context, $xml, $request);
         }
 
-        $xml = $this->configureDefaultsOnLinks($renderer, $xml, $context, $request);
+        $xml = $this->configureDefaultsOnLinks($xml);
 
         return $renderer->render($xml);
     }
 
-    /**
-     * Unparse XML.
-     *
-     * @param string $xml
-     * @param mixed $context
-     * @return string
-     */
-    public function unparse($xml, $context = null)
+    public function unparse(?string $xml, mixed $context = null): ?string
     {
+        if ($xml === null) {
+            return null;
+        }
+
         foreach ($this->unparsingCallbacks as $callback) {
             $xml = $callback($context, $xml);
         }
 
-        return $xml !== null ? Unparser::unparse($xml) : null;
+        return Unparser::unparse($xml);
     }
 
     /**
      * Flush the cache so that the formatter components are regenerated.
      */
-    public function flush()
+    public function flush(): void
     {
         $this->cache->forget('flarum.formatter');
     }
 
     /**
-     * @return Configurator
+     * Build and cache the formatter now, rather than leaving it to the first
+     * post that needs rendering.
+     *
+     * Compiling the renderer can be expensive on a forum with many extensions,
+     * and it happens lazily inside whichever request first renders a post after
+     * the cache was cleared. On a tight web memory limit that request can hit a
+     * fatal and fail silently. Warming here — from `cache:clear`, where the
+     * limit is usually higher — keeps that cost out of the render path.
      */
-    protected function getConfigurator()
+    public function warm(): void
+    {
+        // Resolving any component finalizes the configurator, which compiles
+        // and caches every component at once.
+        $this->getComponent('renderer');
+    }
+
+    protected function getConfigurator(): Configurator
     {
         $configurator = new Configurator;
 
@@ -183,9 +187,15 @@ class Formatter
     }
 
     /**
-     * @param Configurator $configurator
+     * Let the link template carry attributes decided when a post is rendered.
+     *
+     * Whether a link points back at this forum is not known when the post is
+     * written — the forum may since have moved — so `rel`, `target` and `class`
+     * are worked out at render time and copied through here. A theme that
+     * replaces this template needs to copy them too, or links lose the
+     * treatment.
      */
-    protected function configureExternalLinks(Configurator $configurator)
+    protected function configureExternalLinks(Configurator $configurator): void
     {
         /**
          * @var Configurator\Items\TemplateDocument $dom
@@ -194,20 +204,81 @@ class Formatter
 
         foreach ($dom->getElementsByTagName('a') as $a) {
             /** @var \s9e\SweetDOM\Element $a */
+            $a->prependXslCopyOf('@class');
             $a->prependXslCopyOf('@target');
             $a->prependXslCopyOf('@rel');
         }
 
         $dom->saveChanges();
+
+        $this->configureDiscussionLinks($configurator);
     }
 
     /**
-     * Get a TextFormatter component.
+     * Show a link to a discussion as the discussion it points at.
      *
-     * @param string $name "renderer" or "parser" or "js"
-     * @return mixed
+     * A pasted address says nothing useful in the middle of a sentence, so
+     * where the writer pasted one bare — leaving the address as the link's own
+     * text — it is shown as `#123` instead, with the post number alongside it
+     * when the link points at a particular reply.
+     *
+     * When the writer chose their own words for the link, those words are what
+     * appears; the label replaces an address, never a sentence.
      */
-    protected function getComponent($name)
+    protected function configureDiscussionLinks(Configurator $configurator): void
+    {
+        $tag = $configurator->tags['URL'];
+
+        // Only set when the URL turned out to be a discussion on this forum,
+        // which is decided per render rather than when the post was written.
+        $tag->attributes->add('discussionid')->required = false;
+        $tag->attributes->add('postnumber')->required = false;
+        $tag->attributes->add('faviconurl')->required = false;
+
+        $template = (string) $tag->template;
+
+        // The label stands in for the address only when the link's text *is*
+        // the address. `[click here](...)` and `<url>` both leave other text
+        // in place, and that text is the writer's, so it stays.
+        $tag->template =
+            '<xsl:choose>'
+                .'<xsl:when test="@discussionid and string(.) = @url">'
+                .$this->getDiscussionLinkTemplate()
+                .'</xsl:when>'
+                .'<xsl:otherwise>'.$template.'</xsl:otherwise>'
+            .'</xsl:choose>';
+    }
+
+    /**
+     * The markup for a discussion link that is showing its label.
+     */
+    protected function getDiscussionLinkTemplate(): string
+    {
+        return '<a href="{@url}">'
+            .'<xsl:copy-of select="@rel"/><xsl:copy-of select="@target"/>'
+            // The label is a different thing from a bare link, so it says so
+            // rather than inheriting link styling meant for running text.
+            .'<xsl:attribute name="class"><xsl:value-of select="@class"/> UrlLink--discussion</xsl:attribute>'
+            .'<xsl:if test="@faviconurl">'
+                // Decorative: the text beside it already says where the link
+                // goes, so a screen reader announcing the icon as well would
+                // only repeat it.
+                .'<img src="{@faviconurl}" class="UrlLink-favicon" alt="" aria-hidden="true"/>'
+            .'</xsl:if>'
+            .'<span class="UrlLink-discussion">#<xsl:value-of select="@discussionid"/></span>'
+            .'<xsl:if test="@postnumber">'
+                .'<span class="UrlLink-post">'
+                    .'<i class="icon fas fa-comment UrlLink-postIcon" aria-hidden="true"></i>'
+                    .'<xsl:value-of select="@postnumber"/>'
+                .'</span>'
+            .'</xsl:if>'
+            .'</a>';
+    }
+
+    /**
+     * Get a TextFormatter component ("renderer" or "parser" or "js").
+     */
+    protected function getComponent(string $name): mixed
     {
         $formatter = $this->cache->rememberForever('flarum.formatter', function () {
             return $this->getConfigurator()->finalize();
@@ -216,13 +287,7 @@ class Formatter
         return $formatter[$name];
     }
 
-    /**
-     * Get the parser.
-     *
-     * @param mixed $context
-     * @return \s9e\TextFormatter\Parser
-     */
-    protected function getParser($context = null)
+    protected function getParser(mixed $context = null): Parser
     {
         $parser = $this->getComponent('parser');
 
@@ -231,12 +296,7 @@ class Formatter
         return $parser;
     }
 
-    /**
-     * Get the renderer.
-     *
-     * @return Renderer
-     */
-    protected function getRenderer()
+    protected function getRenderer(): Renderer
     {
         spl_autoload_register(function ($class) {
             if (file_exists($file = $this->cacheDir.'/'.$class.'.php')) {
@@ -249,24 +309,205 @@ class Formatter
 
     /**
      * Get the formatter JavaScript.
-     *
-     * @return string
      */
-    public function getJs()
+    public function getJs(): string
     {
         return $this->getComponent('js');
     }
 
-    protected function configureDefaultsOnLinks(
-        Renderer $renderer,
-        string $xml,
-        $context = null,
-        ServerRequestInterface $request = null
-    ): string {
+    /**
+     * Decide how each link in a post should be treated, based on where it goes.
+     *
+     * Only fills in what has not already been set, so an extension rendering
+     * callback — which runs before this — keeps the last word on any link.
+     */
+    protected function configureDefaultsOnLinks(string $xml): string
+    {
         return Utils::replaceAttributes($xml, 'URL', function ($attributes) {
-            $attributes['rel'] = $attributes['rel'] ?? 'ugc nofollow';
+            // The stored XML names this `url`; `href` only exists once the
+            // template has rendered, which has not happened yet.
+            if ($this->isInternalUrl($url = ($attributes['url'] ?? ''))) {
+                // Our own content. `noopener` still applies — trusting where a
+                // link goes says nothing about handing over the opener window
+                // — but `nofollow` and `ugc` would tell search engines to
+                // ignore a forum linking to itself.
+                $attributes['rel'] ??= 'noopener';
+                $attributes['target'] ??= '_self';
+                $attributes['class'] = trim(($attributes['class'] ?? '').' UrlLink UrlLink--internal');
+
+                if ($discussion = $this->parseDiscussionUrl($url)) {
+                    // The template shows these instead of the address when they
+                    // are present. Set as attributes rather than by rewriting
+                    // the link's text, so that a theme can lay the pieces out
+                    // however it likes.
+                    $attributes['discussionid'] = $discussion['id'];
+
+                    if ($discussion['near'] !== null) {
+                        $attributes['postnumber'] = $discussion['near'];
+                    }
+
+                    if ($favicon = $this->getFaviconUrl()) {
+                        $attributes['faviconurl'] = $favicon;
+                    }
+                }
+            } else {
+                $attributes['rel'] ??= 'ugc nofollow';
+            }
 
             return $attributes;
         });
+    }
+
+    /**
+     * Pick out the discussion a URL points at, if it points at one.
+     *
+     * Matches the shape the discussion route declares: an id, optionally
+     * followed by a slug that carries no meaning here, and optionally a post
+     * number after it.
+     *
+     * @return array{id: string, near: string|null}|null
+     */
+    protected function parseDiscussionUrl(string $url): ?array
+    {
+        $path = parse_url($url, PHP_URL_PATH);
+
+        if (! is_string($path)) {
+            return null;
+        }
+
+        $base = $this->getForumOrigin()['path'];
+
+        if ($base !== '') {
+            $path = substr($path, strlen($base));
+        }
+
+        if (! preg_match('~^/d/(\d+)(?:-[^/]*)?(?:/([^/]*))?/?$~', $path, $matches)) {
+            return null;
+        }
+
+        // `/d/1/near-something` and other non-numeric positions cannot be
+        // labelled, so the link keeps its address rather than claiming a post
+        // number it did not find.
+        $near = ($matches[2] ?? '') !== '' ? $matches[2] : null;
+
+        if ($near !== null && ! ctype_digit($near)) {
+            return null;
+        }
+
+        return ['id' => $matches[1], 'near' => $near];
+    }
+
+    /**
+     * The forum's favicon, if one has been uploaded.
+     *
+     * Looked up once per request for the same reason as the forum's address:
+     * this is consulted for every discussion link on the page.
+     */
+    protected function getFaviconUrl(): ?string
+    {
+        if ($this->faviconUrl === false) {
+            $path = resolve(SettingsRepositoryInterface::class)->get('favicon_path');
+
+            // Resolved through the assets filesystem rather than assembled by
+            // hand, so a forum serving its uploads from a CDN gets the CDN
+            // address here too.
+            if ($path) {
+                /** @var Cloud $assets */
+                $assets = resolve(Factory::class)->disk('flarum-assets');
+
+                $this->faviconUrl = $assets->url($path);
+            } else {
+                $this->faviconUrl = null;
+            }
+        }
+
+        return $this->faviconUrl;
+    }
+
+    /**
+     * The forum's host and base path.
+     *
+     * `Config::url()` builds a fresh Uri on every call, and this is consulted
+     * once per link in every post on the page, so the answer is kept rather
+     * than rebuilt. It cannot change within a request.
+     *
+     * @return array{host: string, path: string}
+     */
+    protected function getForumOrigin(): array
+    {
+        if ($this->forumOrigin === null) {
+            $config = $this->config ?? resolve(Config::class);
+            $url = $config->url();
+
+            $this->forumOrigin = [
+                'host' => $url->getHost(),
+                'path' => rtrim($url->getPath(), '/'),
+            ];
+        }
+
+        return $this->forumOrigin;
+    }
+
+    /**
+     * Does this URL point back at the forum itself?
+     *
+     * Host and path both have to match: a forum installed at example.com/forum
+     * does not own example.com/shop. The scheme is ignored, since a forum
+     * reachable over both http and https is still one forum, and a link is not
+     * a different destination for having been copied before the certificate
+     * was installed.
+     */
+    protected function isInternalUrl(string $url): bool
+    {
+        // A scheme with no host — `mailto:`, `tel:`, `data:` — does not address
+        // a place on this or any other site.
+        if (preg_match('~^[a-z][a-z0-9+.-]*:~i', $url) && ! preg_match('~^https?://~i', $url)) {
+            return false;
+        }
+
+        // `//evil.com/x` has no scheme but is absolute, and would otherwise be
+        // read as the path `//evil.com/x` on this forum.
+        if (str_starts_with($url, '//')) {
+            return false;
+        }
+
+        $host = parse_url($url, PHP_URL_HOST);
+
+        if (is_string($host) && $host !== '') {
+            if (strcasecmp($host, $this->getForumOrigin()['host']) !== 0) {
+                return false;
+            }
+        } elseif (! str_starts_with($url, '/')) {
+            // A path-relative link like `d/1` resolves against whatever page it
+            // happens to be read on, which is not knowable while rendering.
+            return false;
+        }
+
+        // Either it named this forum's host, or it is a root-relative path on
+        // whatever host the reader is using — which is this forum.
+        $base = $this->getForumOrigin()['path'];
+
+        if ($base === '') {
+            return true;
+        }
+
+        $path = parse_url($url, PHP_URL_PATH) ?: '/';
+
+        // `/forum` and `/forum/d/1` are inside the install; `/forums` is not,
+        // so the base has to be followed by a boundary rather than just
+        // appearing at the start.
+        return $path === $base || str_starts_with($path, $base.'/');
+    }
+
+    /**
+     * Converts a plain text string (with or without Markdown) to it's HTML equivalent.
+     */
+    public function convert(?string $content): string
+    {
+        if (! $content) {
+            return '';
+        }
+
+        return $this->getRenderer()->render($this->getParser()->parse($content));
     }
 }

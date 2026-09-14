@@ -22,6 +22,7 @@ export default class GdprPage<CustomAttrs extends IPageAttrs = IPageAttrs> exten
     loadGdprDataTypes(): void;
     loadUserColumnsData(): void;
     content(): Mithril.Children;
+    grid(): JSX.Element;
     userColumnTable({ allColumns, removableColumns, piiKeys, piiKeyExtensions }: UserColumnsData): Mithril.Children;
 }
 export {};

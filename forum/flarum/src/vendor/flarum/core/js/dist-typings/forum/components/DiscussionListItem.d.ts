@@ -4,9 +4,14 @@ import SubtreeRetainer from '../../common/utils/SubtreeRetainer';
 import type Discussion from '../../common/models/Discussion';
 import type Mithril from 'mithril';
 import type { DiscussionListParams } from '../states/DiscussionListState';
+import Post from '../../common/models/Post';
+import type User from '../../common/models/User';
 export interface IDiscussionListItemAttrs extends ComponentAttrs {
     discussion: Discussion;
+    post?: Post;
     params: DiscussionListParams;
+    jumpTo?: number;
+    author?: User;
     slidable?: boolean;
 }
 /**
@@ -30,10 +35,11 @@ export default class DiscussionListItem<CustomAttrs extends IDiscussionListItemA
     slidableUnderneathView(): Mithril.Children;
     contentView(): Mithril.Children;
     contentItems(): ItemList<Mithril.Children>;
-    authorAvatarView(): Mithril.Children;
+    authorView(): Mithril.Children;
+    authorItems(): ItemList<Mithril.Children>;
+    authorTooltipText(user: User | null | false): Mithril.Children;
     badgesView(): Mithril.Children;
     mainView(): Mithril.Children;
-    mainItems(): ItemList<Mithril.Children>;
     getJumpTo(): number;
     protected isSlidableEnabled(): boolean;
     oncreate(vnode: Mithril.VnodeDOM<CustomAttrs, this>): void;
@@ -64,5 +70,15 @@ export default class DiscussionListItem<CustomAttrs extends IDiscussionListItemA
      * just the first/last post indicator.
      */
     infoItems(): ItemList<Mithril.Children>;
+    statsView(): Mithril.Children;
+    statsItems(): ItemList<Mithril.Children>;
     replyCountItem(): JSX.Element;
+}
+export interface DiscussionListItemStatsItemAttrs extends ComponentAttrs {
+    icon: string;
+    label: string;
+    a11yLabel?: string;
+}
+export declare class DiscussionListItemStatsItem extends Component<DiscussionListItemStatsItemAttrs> {
+    view(vnode: Mithril.Vnode<DiscussionListItemStatsItemAttrs>): JSX.Element;
 }

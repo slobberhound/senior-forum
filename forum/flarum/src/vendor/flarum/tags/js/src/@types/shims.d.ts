@@ -1,9 +1,3 @@
-import 'flarum/forum/routes';
-import 'flarum/common/Application';
-import 'flarum/common/models/Discussion';
-import 'flarum/forum/components/IndexPage';
-import 'flarum/admin/components/PermissionGrid';
-
 import type Tag from '../common/models/Tag';
 import type TagListState from '../common/states/TagListState';
 
@@ -26,11 +20,11 @@ declare module 'flarum/common/models/Discussion' {
   }
 }
 
-declare module 'flarum/forum/components/IndexPage' {
-  export default interface IndexPage {
+declare module 'flarum/forum/ForumApplication' {
+  export default interface ForumApplication {
     currentActiveTag?: Tag;
     currentTagLoading?: boolean;
-    currentTag: () => Tag | undefined;
+    currentTag: (reload?: boolean) => Tag | undefined;
   }
 }
 

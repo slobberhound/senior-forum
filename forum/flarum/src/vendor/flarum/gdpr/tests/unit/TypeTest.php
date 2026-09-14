@@ -7,7 +7,7 @@
  * LICENSE file that was distributed with this source code.
  */
 
-namespace Flarum\Gdpr\Tests\unit;
+namespace Flarum\Gdpr\tests\unit;
 
 use Flarum\Database\AbstractModel;
 use Flarum\Gdpr\Data\Posts;
@@ -22,13 +22,13 @@ use Flarum\User\User;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Mockery as m;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 class TypeTest extends TestCase
 {
-    /**
-     * @test
-     */
+    #[Test]
     public function it_returns_the_correct_disk_instance()
     {
         // Mocking the dependencies
@@ -54,11 +54,8 @@ class TypeTest extends TestCase
         $this->assertEquals($mockedDisk, $returnedDisk);
     }
 
-    /**
-     * @test
-     *
-     * @dataProvider specialCharactersProvider
-     */
+    #[Test]
+    #[DataProvider('specialCharactersProvider')]
     public function it_does_not_escape_unicode_characters_when_encoding_for_export($input, $expected)
     {
         // Mocking the dependencies
@@ -80,7 +77,7 @@ class TypeTest extends TestCase
         $this->assertStringContainsString($expected, $encoded);
     }
 
-    public function specialCharactersProvider()
+    public static function specialCharactersProvider()
     {
         return [
             ['ß', '"content": "ß"'],
@@ -97,9 +94,7 @@ class TypeTest extends TestCase
         ];
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function it_returns_the_correct_data_type()
     {
         // Mocking the dependencies
@@ -120,47 +115,7 @@ class TypeTest extends TestCase
         $this->assertEquals('TestableType', $dataType);
     }
 
-    /**
-     * @test
-     */
-    public function base_type_returns_empty_pii_fields()
-    {
-        $this->assertEquals([], TestableType::piiFields());
-    }
-
-    /**
-     * @test
-     */
-    public function user_data_type_declares_expected_pii_fields()
-    {
-        $fields = UserData::piiFields();
-
-        $this->assertContains('email', $fields);
-        $this->assertContains('username', $fields);
-        $this->assertContains('last_seen_at', $fields);
-        $this->assertContains('joined_at', $fields);
-        $this->assertContains('preferences', $fields);
-    }
-
-    /**
-     * @test
-     */
-    public function posts_data_type_declares_expected_pii_fields()
-    {
-        $this->assertEquals(['ip_address'], Posts::piiFields());
-    }
-
-    /**
-     * @test
-     */
-    public function tokens_data_type_declares_expected_pii_fields()
-    {
-        $this->assertEquals(['last_ip_address'], Tokens::piiFields());
-    }
-
-    /**
-     * @test
-     */
+    #[Test]
     public function it_returns_the_correct_table_columns()
     {
         // Mocking the dependencies
@@ -189,6 +144,39 @@ class TypeTest extends TestCase
 
         // Then
         $this->assertEquals($columns, $returnedColumns);
+    }
+
+    #[Test]
+    public function base_type_returns_empty_pii_fields()
+    {
+        $this->assertEquals([], TestableType::piiFields());
+    }
+
+    #[Test]
+    public function user_data_type_declares_expected_pii_fields()
+    {
+        $fields = UserData::piiFields();
+
+        $this->assertContains('email', $fields);
+        $this->assertContains('username', $fields);
+        $this->assertContains('last_seen_at', $fields);
+        $this->assertContains('joined_at', $fields);
+        $this->assertContains('preferences', $fields);
+        $this->assertContains('nickname', $fields);
+        $this->assertContains('suspend_reason', $fields);
+        $this->assertContains('suspend_message', $fields);
+    }
+
+    #[Test]
+    public function posts_data_type_declares_expected_pii_fields()
+    {
+        $this->assertEquals(['ip_address'], Posts::piiFields());
+    }
+
+    #[Test]
+    public function tokens_data_type_declares_expected_pii_fields()
+    {
+        $this->assertEquals(['last_ip_address'], Tokens::piiFields());
     }
 }
 

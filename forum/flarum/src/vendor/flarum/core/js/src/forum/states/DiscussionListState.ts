@@ -1,5 +1,5 @@
 import app from '../../forum/app';
-import PaginatedListState, { Page, PaginatedListParams, PaginatedListRequestParams } from '../../common/states/PaginatedListState';
+import PaginatedListState, { Page, PaginatedListParams, PaginatedListRequestParams, type SortMap } from '../../common/states/PaginatedListState';
 import Discussion from '../../common/models/Discussion';
 import { ApiResponsePlural } from '../../common/Store';
 import EventEmitter from '../../common/utils/EventEmitter';
@@ -15,7 +15,7 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
   protected eventEmitter: EventEmitter;
 
   constructor(params: P, page: number = 1) {
-    super(params, page, 20);
+    super(params, page, null);
 
     this.eventEmitter = globalEventEmitter.on('discussion.deleted', this.deleteDiscussion.bind(this));
   }
@@ -25,10 +25,13 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
   }
 
   requestParams(): PaginatedListRequestParams {
+    // `filter` is cloned so extenders mutating it don't write back into
+    // `this.params.filter` — that leak trips `paramsChanged()` on the next
+    // mount and wipes the paginated cache (see #4583).
     const params = {
       include: ['user', 'lastPostedUser'],
-      filter: this.params.filter || {},
-      sort: this.sortMap()[this.params.sort ?? ''],
+      filter: { ...this.params.filter },
+      sort: this.currentSort(),
     };
 
     if (this.params.q) {
@@ -44,6 +47,7 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
 
     if (preloadedDiscussions) {
       this.initialLoading = false;
+      this.pageSize = preloadedDiscussions.payload.meta?.perPage || DiscussionListState.DEFAULT_PAGE_SIZE;
 
       return Promise.resolve(preloadedDiscussions);
     }
@@ -61,7 +65,7 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
    * Get a map of sort keys (which appear in the URL, and are used for
    * translation) to the API sort value that they represent.
    */
-  sortMap() {
+  sortMap(): SortMap {
     const map: any = {};
 
     if (this.params.q) {
@@ -71,15 +75,10 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
     map.top = '-commentCount';
     map.newest = '-createdAt';
     map.oldest = 'createdAt';
+    map.az = 'title';
+    map.za = '-title';
 
     return map;
-  }
-
-  /**
-   * In the last request, has the user searched for a discussion?
-   */
-  isSearchResults(): boolean {
-    return !!this.params.q;
   }
 
   removeDiscussion(discussion: Discussion): void {
@@ -87,8 +86,16 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
   }
 
   deleteDiscussion(discussion: Discussion): void {
+    // Match by id, not by object reference: realtime hands us a discussion
+    // resolved through the store, which is a fresh instance whenever the store
+    // no longer holds the one already on screen. A reference check would miss
+    // that copy and leave the discussion showing twice.
+    const id = discussion.id();
+
+    if (id == null) return;
+
     for (const page of this.pages) {
-      const index = page.items.indexOf(discussion);
+      const index = page.items.findIndex((d) => d.id() === id);
 
       if (index !== -1) {
         page.items.splice(index, 1);
@@ -96,10 +103,10 @@ export default class DiscussionListState<P extends DiscussionListParams = Discus
       }
     }
 
-    const index = this.extraDiscussions.indexOf(discussion);
+    const index = this.extraDiscussions.findIndex((d) => d.id() === id);
 
     if (index !== -1) {
-      this.extraDiscussions.splice(index);
+      this.extraDiscussions.splice(index, 1);
     }
 
     m.redraw();

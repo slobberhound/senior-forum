@@ -3,10 +3,9 @@ import type Discussion from 'flarum/common/models/Discussion';
 export default class Tag extends Model {
     name(): string;
     slug(): string;
+    storedSlug(): string;
     description(): string | null;
     color(): string | null;
-    backgroundUrl(): string | null;
-    backgroundMode(): string | null;
     icon(): string | null;
     position(): number | null;
     parent(): false | Tag | null;
@@ -14,11 +13,12 @@ export default class Tag extends Model {
     defaultSort(): string | null;
     isChild(): boolean;
     isHidden(): boolean;
+    isPrimary(): boolean;
     discussionCount(): number;
     lastPostedAt(): Date | null | undefined;
     lastPostedDiscussion(): false | Discussion | null;
     isRestricted(): boolean;
     canStartDiscussion(): boolean;
     canAddToDiscussion(): boolean;
-    isPrimary(): boolean;
+    isPrimaryParent(): boolean;
 }

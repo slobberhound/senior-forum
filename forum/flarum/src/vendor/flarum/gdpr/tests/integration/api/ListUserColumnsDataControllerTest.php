@@ -12,6 +12,7 @@ namespace Flarum\Gdpr\Tests\integration\Api;
 use Flarum\Gdpr\Extend\UserData;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
+use PHPUnit\Framework\Attributes\Test;
 
 class ListUserColumnsDataControllerTest extends TestCase
 {
@@ -30,25 +31,21 @@ class ListUserColumnsDataControllerTest extends TestCase
         $this->extension('flarum-gdpr');
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function non_admin_cannot_access_user_columns()
     {
         $response = $this->send(
-            $this->request('GET', '/api/gdpr/datatypes/user-columns', ['authenticatedAs' => 2])
+            $this->request('GET', '/api/gdpr-datatypes/user-columns', ['authenticatedAs' => 2])
         );
 
         $this->assertEquals(403, $response->getStatusCode());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function admin_can_access_user_columns()
     {
         $response = $this->send(
-            $this->request('GET', '/api/gdpr/datatypes/user-columns', ['authenticatedAs' => 1])
+            $this->request('GET', '/api/gdpr-datatypes/user-columns', ['authenticatedAs' => 1])
         );
 
         $this->assertEquals(200, $response->getStatusCode());
@@ -61,13 +58,11 @@ class ListUserColumnsDataControllerTest extends TestCase
         $this->assertArrayHasKey('piiKeys', $body['data']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function response_includes_built_in_pii_keys()
     {
         $response = $this->send(
-            $this->request('GET', '/api/gdpr/datatypes/user-columns', ['authenticatedAs' => 1])
+            $this->request('GET', '/api/gdpr-datatypes/user-columns', ['authenticatedAs' => 1])
         );
 
         $body = json_decode($response->getBody()->getContents(), true);
@@ -80,9 +75,7 @@ class ListUserColumnsDataControllerTest extends TestCase
         $this->assertContains('preferences', $piiKeys);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function response_includes_extra_pii_keys_registered_via_extender()
     {
         $this->extend(
@@ -91,7 +84,7 @@ class ListUserColumnsDataControllerTest extends TestCase
         );
 
         $response = $this->send(
-            $this->request('GET', '/api/gdpr/datatypes/user-columns', ['authenticatedAs' => 1])
+            $this->request('GET', '/api/gdpr-datatypes/user-columns', ['authenticatedAs' => 1])
         );
 
         $body = json_decode($response->getBody()->getContents(), true);
@@ -101,9 +94,7 @@ class ListUserColumnsDataControllerTest extends TestCase
         $this->assertContains('email', $piiKeys); // built-in keys still present
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function response_includes_removable_columns_registered_via_extender()
     {
         $this->extend(
@@ -112,7 +103,7 @@ class ListUserColumnsDataControllerTest extends TestCase
         );
 
         $response = $this->send(
-            $this->request('GET', '/api/gdpr/datatypes/user-columns', ['authenticatedAs' => 1])
+            $this->request('GET', '/api/gdpr-datatypes/user-columns', ['authenticatedAs' => 1])
         );
 
         $body = json_decode($response->getBody()->getContents(), true);
@@ -120,13 +111,11 @@ class ListUserColumnsDataControllerTest extends TestCase
         $this->assertArrayHasKey('my_custom_column', $body['data']['removableColumns']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function all_columns_includes_standard_user_table_columns()
     {
         $response = $this->send(
-            $this->request('GET', '/api/gdpr/datatypes/user-columns', ['authenticatedAs' => 1])
+            $this->request('GET', '/api/gdpr-datatypes/user-columns', ['authenticatedAs' => 1])
         );
 
         $body = json_decode($response->getBody()->getContents(), true);

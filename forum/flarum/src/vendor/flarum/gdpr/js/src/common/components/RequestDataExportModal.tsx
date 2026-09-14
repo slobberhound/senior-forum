@@ -1,10 +1,11 @@
+import Form from 'flarum/common/components/Form';
 import app from 'flarum/common/app';
 import Modal, { IInternalModalAttrs } from 'flarum/common/components/Modal';
 import Button from 'flarum/common/components/Button';
 import username from 'flarum/common/helpers/username';
 import User from 'flarum/common/models/User';
 import type Mithril from 'mithril';
-import avatar from 'flarum/common/helpers/avatar';
+import Avatar from 'flarum/common/components/Avatar';
 
 interface RequestDataExportModalAttrs extends IInternalModalAttrs {
   user: User;
@@ -13,7 +14,7 @@ interface RequestDataExportModalAttrs extends IInternalModalAttrs {
 export default class RequestDataExportModal extends Modal<RequestDataExportModalAttrs> {
   user!: User;
 
-  oninit(vnode: Mithril.Vnode<RequestDataExportModalAttrs>) {
+  oninit(vnode: Mithril.Vnode<RequestDataExportModalAttrs, this>) {
     super.oninit(vnode);
 
     this.user = this.attrs.user;
@@ -32,8 +33,10 @@ export default class RequestDataExportModal extends Modal<RequestDataExportModal
   content() {
     return (
       <div className="Modal-body">
-        <div className="Form Form--centered">
-          <div className="User">{avatar(this.user)}</div>
+        <Form className="Form--centered">
+          <div className="User">
+            <Avatar user={this.user} />
+          </div>
           <p className="helpText">{app.translator.trans('flarum-gdpr.lib.request_data.text')}</p>
           <div className="Form-group">
             <Button
@@ -45,7 +48,7 @@ export default class RequestDataExportModal extends Modal<RequestDataExportModal
               {app.translator.trans('flarum-gdpr.lib.request_data.request_button')}
             </Button>
           </div>
-        </div>
+        </Form>
       </div>
     );
   }
@@ -56,7 +59,7 @@ export default class RequestDataExportModal extends Modal<RequestDataExportModal
     app
       .request({
         method: 'POST',
-        url: app.forum.attribute('apiUrl') + '/gdpr/export',
+        url: app.forum.attribute('apiUrl') + '/gdpr-exports',
         body: {
           data: {
             attributes: {

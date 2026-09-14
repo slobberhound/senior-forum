@@ -21,26 +21,28 @@
         "docs": "https://docs.flarum.org/"
     },
     "require": {
-        "flarum/core": "^1.8.19",
-        "flarum/approval": "*",
-        "flarum/bbcode": "*",
-        "flarum/emoji": "*",
-        "flarum/lang-english": "*",
-        "flarum/flags": "*",
-        "flarum/gdpr": "*",
-        "flarum/likes": "*",
-        "flarum/lock": "*",
-        "flarum/markdown": "*",
-        "flarum/mentions": "*",
-        "flarum/nicknames": "*",
-        "flarum/statistics": "*",
-        "flarum/sticky": "*",
-        "flarum/subscriptions": "*",
-        "flarum/suspend": "*",
-        "flarum/tags": "*"
+        "flarum/core": "^2.0",
+        "flarum/approval": "^2.0",
+        "flarum/bbcode": "^2.0",
+        "flarum/emoji": "^2.0",
+        "flarum/lang-english": "^2.0",
+        "flarum/flags": "^2.0",
+        "flarum/gdpr": "^2.0",
+        "flarum/likes": "^2.0",
+        "flarum/lock": "^2.0",
+        "flarum/markdown": "^2.0",
+        "flarum/mentions": "^2.0",
+        "flarum/nicknames": "^2.0",
+        "flarum/statistics": "^2.0",
+        "flarum/sticky": "^2.0",
+        "flarum/subscriptions": "^2.0",
+        "flarum/suspend": "^2.0",
+        "flarum/tags": "^2.0"
     },
     "config": {
         "preferred-install": "dist",
         "sort-packages": true
-    }
+    },
+    "minimum-stability": "beta",
+    "prefer-stable": true
 }

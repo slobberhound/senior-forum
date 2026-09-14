@@ -19,7 +19,7 @@
         }
     ],
     "require": {
-        "flarum/core": "^1.8.6"
+        "flarum/core": "^2.0.0-rc.8"
     },
     "autoload": {
         "psr-4": {
@@ -28,11 +28,15 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "1.x-dev"
+            "dev-main": "2.x-dev"
         },
         "flarum-extension": {
             "title": "Flags",
             "category": "feature",
+            "optional-dependencies": [
+                "flarum/realtime",
+                "flarum/audit"
+            ],
             "icon": {
                 "name": "fas fa-flag",
                 "backgroundColor": "#D659B5",
@@ -73,9 +77,10 @@
         "test:setup": "Sets up a database for use with integration tests. Execute this only once."
     },
     "require-dev": {
+        "flarum/audit": "*",
         "flarum/core": "*@dev",
         "flarum/tags": "*@dev",
-        "flarum/testing": "^1.0.0"
+        "flarum/testing": "^2.0.0-rc.8"
     },
     "repositories": [
         {

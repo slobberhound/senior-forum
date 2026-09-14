@@ -7,11 +7,12 @@
  * LICENSE file that was distributed with this source code.
  */
 
-namespace Flarum\Gdpr\Tests\unit;
+namespace Flarum\Gdpr\tests\unit;
 
 use Flarum\Gdpr\Data;
 use Flarum\Gdpr\DataProcessor;
 use Flarum\Testing\unit\TestCase;
+use PHPUnit\Framework\Attributes\Test;
 
 class DataProcessorTest extends TestCase
 {
@@ -21,20 +22,18 @@ class DataProcessorTest extends TestCase
 
         // Resetting all static state before each test
         DataProcessor::setTypes([
-            Data\Forum::class       => null,
-            Data\Assets::class      => null,
-            Data\Posts::class       => null,
-            Data\Tokens::class      => null,
+            Data\Forum::class => null,
+            Data\Assets::class => null,
+            Data\Posts::class => null,
+            Data\Tokens::class => null,
             Data\Discussions::class => null,
-            Data\User::class        => null,
+            Data\User::class => null,
         ]);
         DataProcessor::resetRemovableUserColumns();
         DataProcessor::resetExtraPiiKeysForSerialization();
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function it_can_add_a_new_type()
     {
         // Given
@@ -48,9 +47,7 @@ class DataProcessorTest extends TestCase
         $this->assertArrayHasKey($newType, $processor->types());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function it_can_remove_a_type()
     {
         // Given
@@ -64,9 +61,7 @@ class DataProcessorTest extends TestCase
         $this->assertNotContains($typeToRemove, $processor->types());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function it_can_set_types()
     {
         // Given
@@ -80,9 +75,7 @@ class DataProcessorTest extends TestCase
         $this->assertEquals($newTypes, $processor->types());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function it_can_add_removable_user_columns()
     {
         // Given
@@ -96,9 +89,7 @@ class DataProcessorTest extends TestCase
         $this->assertEquals($newColumns, $processor->removableUserColumns());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function user_class_is_always_the_last_entry()
     {
         // Given
@@ -113,9 +104,7 @@ class DataProcessorTest extends TestCase
         $this->assertEquals(Data\User::class, array_key_last($types));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function it_aggregates_pii_fields_from_registered_types()
     {
         $processor = new DataProcessor();
@@ -132,9 +121,7 @@ class DataProcessorTest extends TestCase
         $this->assertContains('last_ip_address', $keys); // Data\Tokens
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function it_merges_extra_pii_keys_with_type_pii_fields()
     {
         $processor = new DataProcessor();
@@ -147,9 +134,7 @@ class DataProcessorTest extends TestCase
         $this->assertContains('email', $keys); // still includes type-sourced keys
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function it_deduplicates_pii_keys()
     {
         $processor = new DataProcessor();
@@ -163,9 +148,7 @@ class DataProcessorTest extends TestCase
         $this->assertCount(1, array_filter($keys, fn ($k) => $k === 'custom_field'));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function removing_a_type_removes_its_pii_fields()
     {
         $processor = new DataProcessor();
@@ -177,14 +160,12 @@ class DataProcessorTest extends TestCase
         $this->assertNotContains('ip_address', $keys);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function types_with_no_pii_fields_contribute_nothing()
     {
         // Forum and Discussions declare no PII fields
         DataProcessor::setTypes([
-            Data\Forum::class       => null,
+            Data\Forum::class => null,
             Data\Discussions::class => null,
         ]);
         $processor = new DataProcessor();
@@ -194,9 +175,7 @@ class DataProcessorTest extends TestCase
         $this->assertEmpty($keys);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function extra_pii_keys_are_included_even_when_no_types_declare_pii()
     {
         DataProcessor::setTypes([Data\Forum::class => null]);
@@ -208,9 +187,7 @@ class DataProcessorTest extends TestCase
         $this->assertEquals(['my_field'], $keys);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function reset_clears_extra_pii_keys()
     {
         DataProcessor::addPiiKeysForSerialization(['my_field']);

@@ -10,7 +10,6 @@
 namespace Flarum\Formatter;
 
 use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
-use RuntimeException;
 
 class XsltPolyfill
 {
@@ -20,15 +19,12 @@ class XsltPolyfill
      *
      * Returns null when the disk has no public URL (e.g. an in-memory test
      * disk), in which case callers should skip the polyfill entirely.
-     *
-     * @param FilesystemFactory $filesystemFactory
-     * @return string|null
      */
-    public static function publicUrl(FilesystemFactory $filesystemFactory)
+    public static function publicUrl(FilesystemFactory $filesystemFactory): ?string
     {
         try {
             $url = $filesystemFactory->disk('flarum-assets')->url('xslt-polyfill/xslt-polyfill.min.js');
-        } catch (RuntimeException $e) {
+        } catch (\RuntimeException) {
             return null;
         }
 
@@ -46,10 +42,8 @@ class XsltPolyfill
      * (see the copy-xslt-polyfill script in framework/core/js/package.json),
      * so it ships as part of the published flarum/core package — operators
      * never need to run yarn themselves.
-     *
-     * @return string|null
      */
-    public static function findSource()
+    public static function findSource(): ?string
     {
         $sourceDir = __DIR__.'/../../js/dist/xslt-polyfill';
 
@@ -64,10 +58,8 @@ class XsltPolyfill
      * Read the polyfill version from its package.json, used as a cache-bust
      * query string on the published URL so browsers pick up new versions
      * without waiting for heuristic revalidation.
-     *
-     * @return string|null
      */
-    public static function version()
+    public static function version(): ?string
     {
         $sourceDir = self::findSource();
         if ($sourceDir === null) {

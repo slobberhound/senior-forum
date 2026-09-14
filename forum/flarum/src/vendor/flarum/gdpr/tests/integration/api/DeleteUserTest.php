@@ -7,12 +7,13 @@
  * LICENSE file that was distributed with this source code.
  */
 
-namespace Flarum\Gdpr\Tests\integration\api;
+namespace Flarum\Gdpr\tests\integration\api;
 
 use Flarum\Gdpr\Models\ErasureRequest;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
+use PHPUnit\Framework\Attributes\Test;
 
 class DeleteUserTest extends TestCase
 {
@@ -23,7 +24,7 @@ class DeleteUserTest extends TestCase
         parent::setUp();
 
         $this->prepareDatabase([
-            'users' => [
+            User::class => [
                 $this->normalUser(),
             ],
         ]);
@@ -31,9 +32,7 @@ class DeleteUserTest extends TestCase
         $this->extension('flarum-gdpr');
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function delete_user_endpoint_is_processed_by_this_extension()
     {
         $response = $this->send(
@@ -54,17 +53,16 @@ class DeleteUserTest extends TestCase
         $this->assertEquals(ErasureRequest::STATUS_MANUAL, $user->erasureRequest->status);
     }
 
-    /**
-     * @test
-     */
-    public function delete_user_endpoint_can_be_called_with_anonymization_mode()
+    #[Test]
+    public function delete_user_endpoint_uses_default_when_no_mode_provided()
     {
         $response = $this->send(
             $this->request(
                 'DELETE',
-                '/api/users/2/gdpr/'.ErasureRequest::MODE_ANONYMIZATION,
+                '/api/users/2',
                 [
                     'authenticatedAs' => 1,
+                    'json' => [],
                 ]
             )
         );
@@ -77,17 +75,42 @@ class DeleteUserTest extends TestCase
         $this->assertEquals(ErasureRequest::STATUS_MANUAL, $user->erasureRequest->status);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
+    public function delete_user_endpoint_can_be_called_with_anonymization_mode()
+    {
+        $response = $this->send(
+            $this->request(
+                'DELETE',
+                '/api/users/2',
+                [
+                    'authenticatedAs' => 1,
+                    'json' => [
+                        'gdprMode' => ErasureRequest::MODE_ANONYMIZATION,
+                    ],
+                ]
+            )
+        );
+
+        $this->assertEquals(204, $response->getStatusCode());
+
+        $user = User::query()->where('id', 2)->with('erasureRequest')->first();
+        $this->assertNotNull($user);
+        $this->assertEquals("Anonymous{$user->erasureRequest->id}", $user->username);
+        $this->assertEquals(ErasureRequest::STATUS_MANUAL, $user->erasureRequest->status);
+    }
+
+    #[Test]
     public function delete_user_endpoint_with_deletion_mode_not_enabled_by_default()
     {
         $response = $this->send(
             $this->request(
                 'DELETE',
-                '/api/users/2/gdpr/'.ErasureRequest::MODE_DELETION,
+                '/api/users/2',
                 [
                     'authenticatedAs' => 1,
+                    'json' => [
+                        'gdprMode' => ErasureRequest::MODE_DELETION,
+                    ],
                 ]
             )
         );
@@ -100,9 +123,7 @@ class DeleteUserTest extends TestCase
         $this->assertEquals('/data/attributes/mode', $data['errors'][0]['source']['pointer']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function delete_user_endpoint_can_be_called_with_deletion_mode_enabled()
     {
         $this->setting('flarum-gdpr.allow-deletion', true);
@@ -110,9 +131,12 @@ class DeleteUserTest extends TestCase
         $response = $this->send(
             $this->request(
                 'DELETE',
-                '/api/users/2/gdpr/'.ErasureRequest::MODE_DELETION,
+                '/api/users/2',
                 [
                     'authenticatedAs' => 1,
+                    'json' => [
+                        'gdprMode' => ErasureRequest::MODE_DELETION,
+                    ],
                 ]
             )
         );
@@ -123,17 +147,18 @@ class DeleteUserTest extends TestCase
         $this->assertNull($user);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function invalid_erasure_mode_throws_validation_error()
     {
         $response = $this->send(
             $this->request(
                 'DELETE',
-                '/api/users/2/gdpr/invalid-mode',
+                '/api/users/2',
                 [
                     'authenticatedAs' => 1,
+                    'json' => [
+                        'gdprMode' => 'invalid-mode',
+                    ],
                 ]
             )
         );

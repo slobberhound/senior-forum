@@ -1,3 +1,4 @@
+import Form from 'flarum/common/components/Form';
 import app from 'flarum/forum/app';
 import Modal, { IInternalModalAttrs } from 'flarum/common/components/Modal';
 import User from 'flarum/common/models/User';
@@ -14,7 +15,7 @@ export default class DeleteUserModal extends Modal<DeleteUserModalAttrs> {
   loadingAnonymization: boolean = false;
   loadingDeletion: boolean = false;
 
-  oninit(vnode: Mithril.Vnode<DeleteUserModalAttrs>) {
+  oninit(vnode: Mithril.Vnode<DeleteUserModalAttrs, this>) {
     super.oninit(vnode);
 
     this.user = this.attrs.user;
@@ -33,7 +34,7 @@ export default class DeleteUserModal extends Modal<DeleteUserModalAttrs> {
   content() {
     return (
       <div className="Modal-body">
-        <div className="Form Form--centered">
+        <Form className="Form--centered">
           <p className="helpText">
             {app.translator.trans('flarum-gdpr.forum.delete_user.text', {
               username: username(this.user),
@@ -73,7 +74,7 @@ export default class DeleteUserModal extends Modal<DeleteUserModalAttrs> {
               </div>
             </div>
           )}
-        </div>
+        </Form>
       </div>
     );
   }
@@ -98,19 +99,14 @@ export default class DeleteUserModal extends Modal<DeleteUserModalAttrs> {
       this.loadingDeletion = true;
     }
 
-    app
-      .request({
-        method: 'DELETE',
-        url: app.forum.attribute('apiUrl') + '/users/' + this.user.id() + '/gdpr/' + mode,
-      })
-      .then(
-        () => {
-          this.hide();
-          this.loadingAnonymization = false;
-          this.loadingDeletion = false;
-          m.redraw();
-        },
-        () => []
-      );
+    this.user.delete({ gdprMode: mode }).then(
+      () => {
+        this.hide();
+        this.loadingAnonymization = false;
+        this.loadingDeletion = false;
+        m.redraw();
+      },
+      () => []
+    );
   }
 }

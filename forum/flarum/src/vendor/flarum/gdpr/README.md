@@ -4,15 +4,15 @@ This extension allows users increasing control over their data.
 
 ### Requirements
 
-- `flarum/core` - `v1.8.6` or higher
-- `PHP` - `8.0` or higher
+- `flarum/core` - `v2.0` or higher
+- `PHP` - `8.3` or higher
 
 ### Installation or update
 
 Install manually with composer:
 
 ```sh
-composer require flarum/gdpr:"*"
+composer require flarum/gdpr:^2.0.0
 ```
 
 ### Use
@@ -23,30 +23,25 @@ All forum users now have a `Personal Data` section within their account settings
 
 From here, users may self-service export their data from the forum, or start an erasure request. Erasure requests are queued up for admins/moderators to process. Any unprocessed requests that are still pending after 30 days will be processed automatically using the configured default method (Deletion or Anonymization).
 
-#### Erasure confirmation security
-
-When a user clicks the email link to confirm their erasure request:
-
-- The one-time **verification token is invalidated** (set to `null`) so the same link cannot be re-used or re-confirm a request that has already been processed.
-- The **IP address** of the confirming client is stored in `confirmation_ip` on the erasure record, providing an audit trail for the confirmation event.
-- If the request has already been processed (status `processed` or `manual`), re-visiting the confirmation link returns a 422 error instead of silently resetting the request status.
-
-The stored IP address is automatically purged after **90 days** by the `gdpr:clear-confirmation-ips` scheduled command (runs daily), limiting the period for which this data is retained in line with data-minimisation principles.
-
 #### Specifying which queue to use
-If your forum runs multiple queues, ie `low` and `high`, you may specify which queue jobs for this extension are run on in your skeleton's `extend.php` file:
+If your forum runs multiple queues, ie `low` and `high`, you may route this extension's jobs onto a specific queue with the core `Queue` extender in your `extend.php` file:
 
 ```php
-Flarum\Gdpr\Jobs\GdprJob::$onQueue = 'low';
+use Flarum\Extend;
+use Flarum\Gdpr\Jobs\GdprJob;
 
 return [
-    ... your current extenders,
+    // Routes every GDPR job (erasures and exports) — both extend GdprJob.
+    (new Extend\Queue())
+        ->route(GdprJob::class, 'low'),
+
+    // ... your current extenders,
 ];
 ```
 
 ### For developers
 
-You can easily register a new Data type, remove an existing Data type, or exclude specific columns from the user table during export by leveraging the `Flarum\Gdpr\Extend\UserData` extender. Ensure that you wrap the GDPR extender in a conditional extend, so that forum owners can choose if they want to enable GDPR functionality or not. This functionality requires `flarum/core` `v1.8.6` or higher, so that should be set as your extension's minimum requirement.
+You can easily register a new Data type, remove an existing Data type, or exclude specific columns from the user table during export by leveraging the `Flarum\Gdpr\Extend\UserData` extender. Ensure that you wrap the GDPR extender in a conditional extend, so that forum owners can choose if they want to enable GDPR functionality or not. This functionality requires `flarum/core` `v2.0` or higher, so that should be set as your extension's minimum requirement.
 
 #### Registering a new Data Type:
 
@@ -183,15 +178,15 @@ $anonymizedPayload = redactKeys($payload, $piiKeys);
 
 These are the known extensions which offer GDPR data integration with this extension. Don't see a required extension listed? Contact the author to request it
 
-- [2FA](https://github.com/imorland/flarum-ext-twofactor), since `1.1.3`
-- [Boring Avatars](https://github.com/imorland/flarum-ext-boring-avatars), since `1.0.1`
-- [FoF Ban IPs](https://github.com/FriendsOfFlarum/ban-ips), since `1.1.2`
-- [FoF Drafts](https://github.com/FriendsOfFlarum/drafts), since `1.2.12`
-- [FoF Follow Tags](https://github.com/FriendsOfFlarum/follow-tags), since `1.2.7`
-- [FoF Terms](https://github.com/FriendsOfFlarum/terms), since `1.4.0`
-- [FoF Upload](https://github.com/FriendsOfFlarum/upload), since `1.5.6`
-- [FoF User Bio](https://github.com/FriendsOfFlarum/user-bio), since `1.4.1`
-- [Follow Users](https://github.com/imorland/follow-users), since `1.4.10`
+- [2FA](https://github.com/imorland/flarum-ext-twofactor), since `2.0`
+- [Boring Avatars](https://github.com/imorland/flarum-ext-boring-avatars), since `2.0`
+- [FoF Ban IPs](https://github.com/FriendsOfFlarum/ban-ips), since `2.0`
+- [FoF Drafts](https://github.com/FriendsOfFlarum/drafts), since `2.0`
+- [FoF Follow Tags](https://github.com/FriendsOfFlarum/follow-tags), since `2.0`
+- [FoF Terms](https://github.com/FriendsOfFlarum/terms), since `2.0`
+- [FoF Upload](https://github.com/FriendsOfFlarum/upload), since `2.0`
+- [FoF User Bio](https://github.com/FriendsOfFlarum/user-bio), since `2.0`
+- [Follow Users](https://github.com/imorland/follow-users), since `2.0`
 
 ### FAQ & Recommendations
 

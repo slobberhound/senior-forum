@@ -9,64 +9,50 @@
 
 namespace Flarum\Install;
 
+use Flarum\Database\DatabaseRequirements;
+use Flarum\Foundation\Paths;
 use Illuminate\Contracts\Support\Arrayable;
 
 class DatabaseConfig implements Arrayable
 {
-    private $driver;
-    private $host;
-    private $port;
-    private $database;
-    private $username;
-    private $password;
-    private $prefix;
-
-    public function __construct($driver, $host, $port, $database, $username, $password, $prefix)
-    {
-        $this->driver = $driver;
-        $this->host = $host;
-        $this->port = $port;
-        $this->database = $database;
-        $this->username = $username;
-        $this->password = $password;
-        $this->prefix = $prefix;
-
+    public function __construct(
+        private readonly string $driver,
+        private readonly ?string $host,
+        private readonly int $port,
+        private string $database,
+        private readonly ?string $schema,
+        private readonly ?string $username,
+        #[\SensitiveParameter] private readonly ?string $password,
+        private readonly ?string $prefix
+    ) {
         $this->validate();
     }
 
-    public function toArray()
+    public function toArray(): array
     {
-        return [
+        return array_merge([
             'driver' => $this->driver,
-            'host' => $this->host,
-            'port' => $this->port,
             'database' => $this->database,
-            'username' => $this->username,
-            'password' => $this->password,
-            'charset' => 'utf8mb4',
-            'collation' => 'utf8mb4_unicode_ci',
             'prefix' => $this->prefix,
-            'strict' => false,
-            'engine' => 'InnoDB',
             'prefix_indexes' => true
-        ];
+        ], $this->driverOptions());
     }
 
-    private function validate()
+    private function validate(): void
     {
         if (empty($this->driver)) {
             throw new ValidationFailed('Please specify a database driver.');
         }
 
-        if ($this->driver !== 'mysql') {
-            throw new ValidationFailed('Currently, only MySQL/MariaDB is supported.');
+        if (! in_array($this->driver, ['mysql', 'mariadb', 'sqlite', 'pgsql'])) {
+            throw new ValidationFailed('Currently, only MySQL, MariaDB, SQLite and PostgreSQL are supported.');
         }
 
-        if (empty($this->host)) {
+        if (empty($this->host) && in_array($this->driver, ['mysql', 'mariadb', 'pgsql'])) {
             throw new ValidationFailed('Please specify the hostname of your database server.');
         }
 
-        if (! is_int($this->port) || $this->port < 1 || $this->port > 65535) {
+        if (($this->port < 1 || $this->port > 65535) && in_array($this->driver, ['mysql', 'mariadb', 'pgsql'])) {
             throw new ValidationFailed('Please provide a valid port number between 1 and 65535.');
         }
 
@@ -74,16 +60,12 @@ class DatabaseConfig implements Arrayable
             throw new ValidationFailed('Please specify the database name.');
         }
 
-        if (! is_string($this->database)) {
-            throw new ValidationFailed('The database name must be a non-empty string.');
+        if (empty($this->schema) && $this->driver == 'pgsql') {
+            throw new ValidationFailed('Please specify the schema name.');
         }
 
-        if (empty($this->username)) {
+        if (empty($this->username) && in_array($this->driver, ['mysql', 'mariadb', 'pgsql'])) {
             throw new ValidationFailed('Please specify the username for accessing the database.');
-        }
-
-        if (! is_string($this->database)) {
-            throw new ValidationFailed('The username must be a non-empty string.');
         }
 
         if (! empty($this->prefix)) {
@@ -91,9 +73,48 @@ class DatabaseConfig implements Arrayable
                 throw new ValidationFailed('The prefix may only contain characters and underscores.');
             }
 
-            if (strlen($this->prefix) > 10) {
-                throw new ValidationFailed('The prefix should be no longer than 10 characters.');
+            $maxPrefix = DatabaseRequirements::maxTablePrefixLength($this->driver);
+
+            if ($maxPrefix !== null && strlen($this->prefix) > $maxPrefix) {
+                throw new ValidationFailed("The prefix should be no longer than $maxPrefix characters on $this->driver.");
             }
         }
+    }
+
+    public function prepare(Paths $paths): void
+    {
+        if ($this->driver === 'sqlite' && ! file_exists($this->database)) {
+            $this->database = str_replace('.sqlite', '', $this->database).'.sqlite';
+            touch($paths->base.'/'.$this->database);
+        }
+    }
+
+    private function driverOptions(): array
+    {
+        return match ($this->driver) {
+            'mysql', 'mariadb' => [
+                'host' => $this->host,
+                'port' => $this->port,
+                'username' => $this->username,
+                'password' => $this->password,
+                'charset' => 'utf8mb4',
+                'collation' => 'utf8mb4_unicode_ci',
+                'engine' => 'InnoDB',
+                'strict' => false,
+            ],
+            'pgsql' => [
+                'host' => $this->host,
+                'port' => $this->port,
+                'username' => $this->username,
+                'password' => $this->password,
+                'charset' => 'utf8',
+                'search_path' => $this->schema,
+                'sslmode' => 'prefer',
+            ],
+            'sqlite' => [
+                'foreign_key_constraints' => true,
+            ],
+            default => []
+        };
     }
 }

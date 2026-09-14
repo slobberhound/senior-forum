@@ -1,23 +1,35 @@
 import app from '../../common/app';
 import Component, { ComponentAttrs } from '../Component';
-import icon from '../helpers/icon';
 import listItems, { ModdedChildrenWithItemName } from '../helpers/listItems';
 import extractText from '../utils/extractText';
 import type Mithril from 'mithril';
+import Tooltip from './Tooltip';
+import Icon from './Icon';
 
 export interface IDropdownAttrs extends ComponentAttrs {
   /** A class name to apply to the dropdown toggle button. */
   buttonClassName?: string;
+  /** Additional attributes to apply to the dropdown toggle button. */
+  buttonAttrs?: Record<string, string>;
   /** A class name to apply to the dropdown menu. */
   menuClassName?: string;
   /** The name of an icon to show in the dropdown toggle button. */
   icon?: string;
+  /**
+   * Keep the toggle icon's declared style even when the forum forces a Font
+   * Awesome style, for an icon whose meaning depends on its style.
+   */
+  noStyleOverride?: boolean;
   /** The name of an icon to show on the right of the button. */
   caretIcon?: string;
   /** The label of the dropdown toggle button. Defaults to 'Controls'. */
   label: Mithril.Children;
+  /** The helper text to display under the button label. */
+  helperText: Mithril.Children;
   /** The label used to describe the dropdown toggle button to assistive readers. Defaults to 'Toggle dropdown menu'. */
   accessibleToggleLabel?: string;
+  /** An optional tooltip to show when hovering over the dropdown toggle button. */
+  tooltip?: string;
   /** An action to take when the dropdown is collapsed. */
   onhide?: () => void;
   /** An action to take when the dropdown is opened. */
@@ -34,6 +46,7 @@ export interface IDropdownAttrs extends ComponentAttrs {
  */
 export default class Dropdown<CustomAttrs extends IDropdownAttrs = IDropdownAttrs> extends Component<CustomAttrs> {
   protected showing = false;
+  protected closeWatcher?: CloseWatcher;
 
   static initAttrs(attrs: IDropdownAttrs) {
     attrs.className ||= '';
@@ -88,12 +101,12 @@ export default class Dropdown<CustomAttrs extends IDropdownAttrs = IDropdownAttr
 
       const top = $menu.offset()?.top ?? 0;
       const height = $menu.height() ?? 0;
-      const windowSrollTop = $(window).scrollTop() ?? 0;
+      const windowScrollTop = $(window).scrollTop() ?? 0;
       const windowHeight = $(window).height() ?? 0;
 
       $menu.removeClass('Dropdown-menu--top Dropdown-menu--right');
 
-      $menu.toggleClass('Dropdown-menu--top', top + height > windowSrollTop + windowHeight);
+      $menu.toggleClass('Dropdown-menu--top', top + height > windowScrollTop + windowHeight);
 
       if (($menu.offset()?.top || 0) < 0) {
         $menu.removeClass('Dropdown-menu--top');
@@ -105,10 +118,21 @@ export default class Dropdown<CustomAttrs extends IDropdownAttrs = IDropdownAttr
       const windowWidth = $(window).width() ?? 0;
 
       $menu.toggleClass('Dropdown-menu--right', isRight || left + width > windowScrollLeft + windowWidth);
+
+      if ('CloseWatcher' in window) {
+        this.closeWatcher?.destroy();
+        this.closeWatcher = new CloseWatcher();
+        this.closeWatcher.onclose = () => {
+          // @ts-ignore - missing dropdown types
+          this.$('.Dropdown-toggle').dropdown('toggle');
+        };
+      }
     });
 
     this.$().on('hidden.bs.dropdown', () => {
       this.showing = false;
+      this.closeWatcher?.destroy();
+      this.closeWatcher = undefined;
 
       if (this.attrs.onhide) {
         this.attrs.onhide();
@@ -116,23 +140,51 @@ export default class Dropdown<CustomAttrs extends IDropdownAttrs = IDropdownAttr
 
       m.redraw();
     });
+
+    // Safari fix: Only close on focusout if relatedTarget exists and is outside.
+    // In Safari, clicks on menu items trigger focusout with relatedTarget=null,
+    // which was causing premature dropdown closure. Bootstrap handles click-outside,
+    // so we only need to handle keyboard navigation (tab) away from the dropdown.
+    this.$().on('focusout', (e: JQuery.FocusOutEvent) => {
+      // If relatedTarget is null, it's likely a click event - let Bootstrap handle it
+      if (!e.relatedTarget) {
+        return;
+      }
+
+      // Check if the new focused element is outside of this dropdown
+      if (!this.$().has(e.relatedTarget as Element).length) {
+        this.$().trigger('hidden.bs.dropdown');
+      }
+    });
   }
 
   /**
    * Get the template for the button.
    */
   getButton(children: Mithril.ChildArray): Mithril.Vnode<any, any> {
-    return (
+    let button = (
       <button
+        type="button"
         className={'Dropdown-toggle ' + this.attrs.buttonClassName}
         aria-haspopup="menu"
         aria-label={this.attrs.accessibleToggleLabel}
         data-toggle="dropdown"
         onclick={this.attrs.onclick}
+        {...this.attrs.buttonAttrs}
       >
         {this.getButtonContent(children)}
       </button>
     );
+
+    if (this.attrs.tooltip) {
+      button = (
+        <Tooltip text={this.attrs.tooltip} position="bottom">
+          {button}
+        </Tooltip>
+      );
+    }
+
+    return button;
   }
 
   /**
@@ -140,10 +192,17 @@ export default class Dropdown<CustomAttrs extends IDropdownAttrs = IDropdownAttr
    */
   getButtonContent(children: Mithril.ChildArray): Mithril.ChildArray {
     return [
-      this.attrs.icon ? icon(this.attrs.icon, { className: 'Button-icon' }) : '',
-      <span className="Button-label">{this.attrs.label}</span>,
-      this.attrs.caretIcon ? icon(this.attrs.caretIcon, { className: 'Button-caret' }) : '',
+      this.attrs.icon ? <Icon name={this.attrs.icon} noStyleOverride={this.attrs.noStyleOverride} className="Button-icon" /> : '',
+      <span className="Button-label">
+        <span className="Button-labelText">{this.attrs.label}</span>
+        {this.getButtonSubContent()}
+      </span>,
+      this.attrs.caretIcon ? <Icon name={this.attrs.caretIcon} className="Button-caret" /> : '',
     ];
+  }
+
+  protected getButtonSubContent(): Mithril.Children {
+    return this.attrs.helperText ? <span className="Button-helperText">{this.attrs.helperText}</span> : null;
   }
 
   getMenu(items: Mithril.Vnode<any, any>[]): Mithril.Vnode<any, any> {

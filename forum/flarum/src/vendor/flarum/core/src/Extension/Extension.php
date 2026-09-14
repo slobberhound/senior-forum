@@ -44,7 +44,7 @@ use Throwable;
  */
 class Extension implements Arrayable
 {
-    const LOGO_MIMETYPES = [
+    public const LOGO_MIMETYPES = [
         'svg' => 'image/svg+xml',
         'png' => 'image/png',
         'jpeg' => 'image/jpeg',
@@ -52,35 +52,19 @@ class Extension implements Arrayable
     ];
 
     /**
-     * Unique Id of the extension.
+     * Unique ID of the extension.
+     * Constructed from vendor/packageName to vendor-packageName.
      *
-     * @info    Identical to the directory in the extensions directory.
      * @example flarum-suspend
-     *
-     * @var string
      */
-    protected $id;
-
-    /**
-     * The directory of this extension.
-     *
-     * @var string
-     */
-    protected $path;
-
-    /**
-     * Composer json of the package.
-     *
-     * @var array
-     */
-    protected $composerJson;
+    protected string $id;
 
     /**
      * The IDs of all Flarum extensions that this extension depends on.
      *
      * @var string[]
      */
-    protected $extensionDependencyIds;
+    protected array $extensionDependencyIds;
 
     /**
      * The IDs of all Flarum extensions that this extension should be booted after
@@ -88,21 +72,10 @@ class Extension implements Arrayable
      *
      * @var string[]
      */
-    protected $optionalDependencyIds;
+    protected array $optionalDependencyIds;
 
-    /**
-     * Whether the extension is installed.
-     *
-     * @var bool
-     */
-    protected $installed = true;
-
-    /**
-     * The installed version of the extension.
-     *
-     * @var string
-     */
-    protected $version;
+    protected bool $installed = true;
+    protected string $version;
 
     /**
      * Whether the composer package is marked as abandoned.
@@ -110,22 +83,20 @@ class Extension implements Arrayable
      *
      * @var bool|string
      */
-    protected $abandoned = false;
+    protected bool|string $abandoned = false;
 
-    /**
-     * @param       $path
-     * @param array $composerJson
-     */
-    public function __construct($path, $composerJson)
-    {
-        $this->path = $path;
-        $this->composerJson = $composerJson;
+    public function __construct(
+        protected string $path,
+        protected array $composerJson
+    ) {
         $this->assignId();
     }
 
-    protected static function nameToId($name)
+    public static function nameToId(string $name): string
     {
-        [$vendor, $package] = explode('/', $name);
+        $parts = explode('/', $name, 2);
+        $vendor = $parts[0];
+        $package = $parts[1] ?? $name;
         $package = str_replace(['flarum-ext-', 'flarum-'], '', $package);
 
         return "$vendor-$package";
@@ -134,7 +105,7 @@ class Extension implements Arrayable
     /**
      * Assigns the id for the extension used globally.
      */
-    protected function assignId()
+    protected function assignId(): void
     {
         $this->id = static::nameToId($this->name);
     }
@@ -142,7 +113,7 @@ class Extension implements Arrayable
     /**
      * @internal
      */
-    public function extend(Container $container)
+    public function extend(Container $container): void
     {
         foreach ($this->getExtenders() as $extender) {
             try {
@@ -153,18 +124,12 @@ class Extension implements Arrayable
         }
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    public function __get($name)
+    public function __get(string $name): mixed
     {
         return $this->composerJsonAttribute(Str::snake($name, '-'));
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    public function __isset($name)
+    public function __isset(string $name): bool
     {
         return isset($this->{$name}) || $this->composerJsonAttribute(Str::snake($name, '-'));
     }
@@ -172,44 +137,32 @@ class Extension implements Arrayable
     /**
      * Dot notation getter for composer.json attributes.
      *
-     * @see https://laravel.com/docs/8.x/helpers#arrays
-     *
-     * @param $name
-     * @return mixed
+     * @see https://laravel.com/docs/13.x/helpers#arrays
      */
-    public function composerJsonAttribute($name)
+    public function composerJsonAttribute(string $name): mixed
     {
         return Arr::get($this->composerJson, $name);
     }
 
     /**
-     * @param bool $installed
-     * @return Extension
-     *
      * @internal
      */
-    public function setInstalled($installed)
+    public function setInstalled(bool $installed): static
     {
         $this->installed = $installed;
 
         return $this;
     }
 
-    /**
-     * @return bool
-     */
-    public function isInstalled()
+    public function isInstalled(): bool
     {
         return $this->installed;
     }
 
     /**
-     * @param string $version
-     * @return Extension
-     *
      * @internal
      */
-    public function setVersion($version)
+    public function setVersion(string $version): static
     {
         $this->version = $version;
 
@@ -218,11 +171,10 @@ class Extension implements Arrayable
 
     /**
      * @param bool|string $abandoned
-     * @return Extension
      *
      * @internal
      */
-    public function setAbandoned($abandoned)
+    public function setAbandoned(bool|string $abandoned): static
     {
         $this->abandoned = $abandoned;
 
@@ -237,7 +189,7 @@ class Extension implements Arrayable
      *                             are flarum extensions.
      * @internal
      */
-    public function calculateDependencies($extensionSet)
+    public function calculateDependencies(array $extensionSet): void
     {
         $this->extensionDependencyIds = (new Collection(Arr::get($this->composerJson, 'require', [])))
             ->keys()
@@ -256,10 +208,7 @@ class Extension implements Arrayable
             ->toArray();
     }
 
-    /**
-     * @return string|null
-     */
-    public function getVersion()
+    public function getVersion(): ?string
     {
         return $this->version;
     }
@@ -269,7 +218,7 @@ class Extension implements Arrayable
      *
      * @return bool
      */
-    public function isAbandoned()
+    public function isAbandoned(): bool
     {
         return (bool) $this->abandoned;
     }
@@ -280,17 +229,12 @@ class Extension implements Arrayable
      *
      * @return bool|string
      */
-    public function getAbandoned()
+    public function getAbandoned(): bool|string
     {
         return $this->abandoned;
     }
 
-    /**
-     * Loads the icon information from the composer.json.
-     *
-     * @return array|null
-     */
-    public function getIcon()
+    public function getIcon(): ?array
     {
         $icon = $this->composerJsonAttribute('extra.flarum-extension.icon');
         $file = Arr::get($icon, 'image');
@@ -340,7 +284,7 @@ class Extension implements Arrayable
     /**
      * @internal
      */
-    public function enable(Container $container)
+    public function enable(Container $container): void
     {
         foreach ($this->getLifecycleExtenders() as $extender) {
             $extender->onEnable($container, $this);
@@ -350,7 +294,7 @@ class Extension implements Arrayable
     /**
      * @internal
      */
-    public function disable(Container $container)
+    public function disable(Container $container): void
     {
         foreach ($this->getLifecycleExtenders() as $extender) {
             $extender->onDisable($container, $this);
@@ -359,47 +303,24 @@ class Extension implements Arrayable
 
     /**
      * The raw path of the directory under extensions.
-     *
-     * @return string
      */
-    public function getId()
+    public function getId(): string
     {
         return $this->id;
     }
 
-    /**
-     * @return string
-     */
-    public function getTitle()
+    public function getTitle(): string
     {
         return $this->composerJsonAttribute('extra.flarum-extension.title');
     }
 
-    /**
-     * @return string|null
-     */
-    public function getNamespace(): ?string
-    {
-        return Collection::make($this->composerJsonAttribute('autoload.psr-4'))
-            ->filter(function ($source) {
-                return $source === 'src/';
-            })
-            ->keys()
-            ->first();
-    }
-
-    /**
-     * @return string
-     */
-    public function getPath()
+    public function getPath(): string
     {
         return $this->path;
     }
 
     /**
      * The IDs of all Flarum extensions that this extension depends on.
-     *
-     * @return array
      */
     public function getExtensionDependencyIds(): array
     {
@@ -409,8 +330,6 @@ class Extension implements Arrayable
     /**
      * The IDs of all Flarum extensions that this extension should be booted after
      * if enabled.
-     *
-     * @return array
      */
     public function getOptionalDependencyIds(): array
     {
@@ -449,7 +368,7 @@ class Extension implements Arrayable
 
     private function getExtenderFile(): ?string
     {
-        $filename = "{$this->path}/extend.php";
+        $filename = "$this->path/extend.php";
 
         if (file_exists($filename)) {
             return $filename;
@@ -461,7 +380,7 @@ class Extension implements Arrayable
     /**
      * Compile a list of links for this extension.
      */
-    public function getLinks()
+    public function getLinks(): array
     {
         $links = [];
 
@@ -503,10 +422,8 @@ class Extension implements Arrayable
 
     /**
      * Tests whether the extension has assets.
-     *
-     * @return bool
      */
-    public function hasAssets()
+    public function hasAssets(): bool
     {
         return realpath($this->path.'/assets/') !== false;
     }
@@ -514,7 +431,7 @@ class Extension implements Arrayable
     /**
      * @internal
      */
-    public function copyAssetsTo(FilesystemInterface $target)
+    public function copyAssetsTo(FilesystemInterface $target): void
     {
         if (! $this->hasAssets()) {
             return;
@@ -532,39 +449,36 @@ class Extension implements Arrayable
 
     /**
      * Tests whether the extension has migrations.
-     *
-     * @return bool
      */
-    public function hasMigrations()
+    public function hasMigrations(): bool
     {
         return realpath($this->path.'/migrations/') !== false;
     }
 
     /**
-     * @return int|void
      * @internal
      */
-    public function migrate(Migrator $migrator, $direction = 'up')
+    public function migrate(Migrator $migrator, string $direction = 'up'): ?int
     {
         if (! $this->hasMigrations()) {
-            return;
+            return null;
         }
 
-        if ($direction == 'up') {
+        if ($direction === 'up') {
             $migrator->run($this->getPath().'/migrations', $this);
         } else {
             return $migrator->reset($this->getPath().'/migrations', $this);
         }
+
+        return null;
     }
 
     /**
      * Generates an array result for the object.
-     *
-     * @return array
      */
-    public function toArray()
+    public function toArray(): array
     {
-        return (array) array_merge($this->composerJson, [
+        return array_merge($this->composerJson, [
             'id' => $this->getId(),
             'version' => $this->getVersion(),
             'path' => $this->getPath(),
@@ -580,8 +494,6 @@ class Extension implements Arrayable
 
     /**
      * Gets the rendered contents of the extension README file as a HTML string.
-     *
-     * @return string|null
      */
     public function getReadme(): ?string
     {

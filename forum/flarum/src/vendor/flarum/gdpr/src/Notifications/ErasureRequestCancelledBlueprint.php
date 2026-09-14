@@ -10,13 +10,15 @@
 namespace Flarum\Gdpr\Notifications;
 
 use Carbon\Carbon;
+use Flarum\Database\AbstractModel;
 use Flarum\Gdpr\Models\ErasureRequest;
+use Flarum\Locale\TranslatorInterface;
+use Flarum\Notification\AlertableInterface;
 use Flarum\Notification\Blueprint\BlueprintInterface;
 use Flarum\Notification\MailableInterface;
 use Flarum\User\User;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
-class ErasureRequestCancelledBlueprint implements BlueprintInterface, MailableInterface
+class ErasureRequestCancelledBlueprint implements BlueprintInterface, MailableInterface, AlertableInterface
 {
     public function __construct(private ErasureRequest $request)
     {
@@ -27,16 +29,16 @@ class ErasureRequestCancelledBlueprint implements BlueprintInterface, MailableIn
         return $this->request->user;
     }
 
-    public function getSubject(): ErasureRequest
+    public function getSubject(): ?AbstractModel
     {
         return $this->request;
     }
 
-    public function getData(): array
+    public function getData(): mixed
     {
         return [
             'erasure-request' => $this->request->id,
-            'timestamp'       => Carbon::now(),
+            'timestamp' => Carbon::now(),
         ];
     }
 
@@ -50,9 +52,9 @@ class ErasureRequestCancelledBlueprint implements BlueprintInterface, MailableIn
         return ErasureRequest::class;
     }
 
-    public function getEmailView(): array
+    public function getEmailViews(): array
     {
-        return ['text' => 'flarum-gdpr::erasure-cancelled'];
+        return ['text' => 'flarum-gdpr::email.plain.erasure-cancelled', 'html' => 'flarum-gdpr::email.html.erasure-cancelled'];
     }
 
     public function getEmailSubject(TranslatorInterface $translator): string

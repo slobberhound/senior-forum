@@ -24,6 +24,7 @@ class ClearConfirmationIps extends Command
     {
         ErasureRequest::query()
             ->whereNotNull('confirmation_ip')
+            ->whereNotNull('user_confirmed_at')
             ->where('user_confirmed_at', '<=', Carbon::now()->subDays(static::RETENTION_DAYS))
             ->update(['confirmation_ip' => null]);
     }

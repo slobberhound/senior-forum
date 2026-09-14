@@ -10,72 +10,37 @@
 namespace Flarum\Foundation\Console;
 
 use Flarum\Console\AbstractCommand;
+use Flarum\Database\DatabaseRequirements;
 use Flarum\Extension\ExtensionManager;
 use Flarum\Foundation\Application;
 use Flarum\Foundation\ApplicationInfoProvider;
 use Flarum\Foundation\Config;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Database\ConnectionInterface;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\Table;
 use Symfony\Component\Console\Helper\TableStyle;
 
 class InfoCommand extends AbstractCommand
 {
-    /**
-     * @var ExtensionManager
-     */
-    protected $extensions;
-
-    /**
-     * @var Config
-     */
-    protected $config;
-
-    /**
-     * @var SettingsRepositoryInterface
-     */
-    protected $settings;
-
-    /**
-     * @var ConnectionInterface
-     */
-    protected $db;
-
-    /**
-     * @var ApplicationInfoProvider
-     */
-    private $appInfo;
-
     public function __construct(
-        ExtensionManager $extensions,
-        Config $config,
-        SettingsRepositoryInterface $settings,
-        ConnectionInterface $db,
-        ApplicationInfoProvider $appInfo
+        protected ExtensionManager $extensions,
+        protected Config $config,
+        protected SettingsRepositoryInterface $settings,
+        protected ConnectionInterface $db,
+        protected ApplicationInfoProvider $appInfo
     ) {
-        $this->extensions = $extensions;
-        $this->config = $config;
-        $this->settings = $settings;
-        $this->db = $db;
-        $this->appInfo = $appInfo;
-
         parent::__construct();
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    protected function configure()
+    protected function configure(): void
     {
         $this
             ->setName('info')
             ->setDescription("Gather information about Flarum's core and installed extensions");
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    protected function fire()
+    protected function fire(): int
     {
         $coreVersion = $this->findPackageVersion(__DIR__.'/../../../', Application::VERSION);
         $this->output->writeln("<info>Flarum core:</info> $coreVersion");
@@ -102,7 +67,21 @@ class InfoCommand extends AbstractCommand
             $this->output->writeln("<info>PHP memory limit:</info> CLI: {$cliMemoryLimit}, Web: unable to detect");
         }
 
-        $this->output->writeln('<info>MySQL version:</info> '.$this->appInfo->identifyDatabaseVersion());
+        $dbMismatch = $this->appInfo->identifyDatabaseDriverMismatch();
+        $dbVersionStatus = $this->appInfo->identifyDatabaseVersionStatus();
+        $dbLine = '<info>'.$this->appInfo->identifyDatabaseDriver().' version:</info> '.$this->appInfo->identifyDatabaseVersion();
+
+        if ($dbMismatch) {
+            $dbLine .= " <error>(driver mismatch — config.php is set to '{$this->config['database.driver']}', but the server is {$dbMismatch})</error>";
+        }
+
+        // A booted Flarum is always at or above the hard minimum, so only the
+        // recommended-version nudge is meaningful here.
+        if ($dbVersionStatus && $dbVersionStatus['status'] === DatabaseRequirements::BELOW_RECOMMENDED) {
+            $dbLine .= " <comment>(below the recommended {$dbVersionStatus['server']} {$dbVersionStatus['recommended']})</comment>";
+        }
+
+        $this->output->writeln($dbLine);
 
         $phpExtensions = implode(', ', get_loaded_extensions());
         $this->output->writeln("<info>Loaded extensions:</info> $phpExtensions");
@@ -127,9 +106,19 @@ class InfoCommand extends AbstractCommand
                 "Don't forget to turn off debug mode! It should never be turned on in a production system."
             );
         }
+
+        if ($dbMismatch) {
+            $this->output->writeln('');
+            $this->error(
+                "Your database driver is misconfigured! config.php is set to '{$this->config['database.driver']}', but the server is actually {$dbMismatch}. ".
+                "Set 'driver' => '{$dbMismatch}' in the 'database' section of config.php to avoid subtle query bugs."
+            );
+        }
+
+        return Command::SUCCESS;
     }
 
-    private function getExtensionTable()
+    private function getExtensionTable(): Table
     {
         $table = (new Table($this->output))
             ->setHeaders([
@@ -178,6 +167,32 @@ class InfoCommand extends AbstractCommand
     }
 
     /**
+     * Try to detect a package's exact version.
+     *
+     * If the package seems to be a Git version, we extract the currently
+     * checked out commit using the command line.
+     */
+    private function findPackageVersion(string $path, ?string $fallback = null): ?string
+    {
+        if (file_exists("$path/.git")) {
+            $cwd = getcwd();
+            chdir($path);
+
+            $output = [];
+            $status = null;
+            exec('git rev-parse HEAD 2>&1', $output, $status);
+
+            chdir($cwd);
+
+            if ($status === 0) {
+                return isset($fallback) ? "$fallback ($output[0])" : $output[0];
+            }
+        }
+
+        return $fallback;
+    }
+
+    /**
      * Try to detect the web server's PHP version.
      * This is a best-effort attempt and may not work in all environments.
      */
@@ -192,7 +207,7 @@ class InfoCommand extends AbstractCommand
         ];
 
         foreach ($possiblePhpBinaries as $phpBinary) {
-            if (@file_exists($phpBinary) && @is_executable($phpBinary)) {
+            if (file_exists($phpBinary) && is_executable($phpBinary)) {
                 $output = [];
                 $status = null;
                 exec("$phpBinary -v 2>&1 | head -n 1", $output, $status);
@@ -210,15 +225,15 @@ class InfoCommand extends AbstractCommand
     }
 
     /**
-     * Try to detect the web server's PHP memory limit.
-     * This is a best-effort attempt and may not work in all environments.
+     * Files that may declare the web SAPI's `memory_limit`, in priority order.
+     *
+     * @return string[]
      */
-    private function detectWebServerMemoryLimit(): ?string
+    protected function webServerMemoryLimitFiles(): array
     {
-        // Try to detect PHP-FPM pool configuration
         $phpVersion = PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;
 
-        $possiblePaths = [
+        return [
             // Docker PHP paths (most common for containerized setups)
             '/usr/local/etc/php/php.ini',
             '/usr/local/etc/php/conf.d/memory.ini',
@@ -232,65 +247,81 @@ class InfoCommand extends AbstractCommand
             "/etc/php{$phpVersion}/fpm/php.ini",
             '/etc/php.ini',
         ];
+    }
 
-        foreach ($possiblePaths as $path) {
-            if (@file_exists($path) && @is_readable($path)) {
-                $content = @file_get_contents($path);
+    /**
+     * conf.d directories whose INI files may override the web SAPI's
+     * `memory_limit`.
+     *
+     * @return string[]
+     */
+    protected function webServerMemoryLimitConfDirs(): array
+    {
+        $phpVersion = PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;
+
+        return [
+            '/usr/local/etc/php/conf.d',
+            "/etc/php/{$phpVersion}/fpm/conf.d",
+            "/etc/php{$phpVersion}/fpm/conf.d",
+        ];
+    }
+
+    /**
+     * Try to detect the web server's PHP memory limit.
+     * This is a best-effort attempt and may not work in all environments.
+     */
+    protected function detectWebServerMemoryLimit(): ?string
+    {
+        foreach ($this->webServerMemoryLimitFiles() as $path) {
+            if (file_exists($path) && is_readable($path)) {
+                $content = file_get_contents($path);
 
                 // Look for memory_limit setting
-                if ($content && preg_match('/^\s*memory_limit\s*=\s*(.+?)\s*$/m', $content, $matches)) {
+                if (preg_match('/^\s*memory_limit\s*=\s*(.+?)\s*$/m', $content, $matches)) {
                     return trim($matches[1]);
                 }
 
                 // For FPM pool configs, also check php_admin_value
-                if ($content && preg_match('/^\s*php_admin_value\[memory_limit\]\s*=\s*(.+?)\s*$/m', $content, $matches)) {
+                if (preg_match('/^\s*php_admin_value\[memory_limit\]\s*=\s*(.+?)\s*$/m', $content, $matches)) {
                     return trim($matches[1]);
                 }
             }
         }
 
-        // Also scan /usr/local/etc/php/conf.d/ directory for any INI files with memory_limit
-        $confDir = '/usr/local/etc/php/conf.d';
-        if (@is_dir($confDir) && @is_readable($confDir)) {
-            $iniFiles = @glob($confDir.'/*.ini');
-            if ($iniFiles) {
-                foreach ($iniFiles as $iniFile) {
-                    if (@is_readable($iniFile)) {
-                        $content = @file_get_contents($iniFile);
-                        if ($content && preg_match('/^\s*memory_limit\s*=\s*(.+?)\s*$/m', $content, $matches)) {
-                            return trim($matches[1]);
-                        }
+        // Also scan the conf.d directories for any INI file that sets
+        // memory_limit. Debian and Ubuntu put per-SAPI overrides under
+        // /etc/php/{version}/fpm/conf.d/, which none of the paths above cover —
+        // so without this the base php.ini value is reported and every override
+        // there is missed.
+        foreach ($this->webServerMemoryLimitConfDirs() as $confDir) {
+            if (! is_dir($confDir) || ! is_readable($confDir)) {
+                continue;
+            }
+
+            $iniFiles = glob($confDir.'/*.ini');
+
+            if (! $iniFiles) {
+                continue;
+            }
+
+            // Later files win, mirroring how PHP loads conf.d in name order, so
+            // keep the last match rather than returning the first.
+            $found = null;
+
+            foreach ($iniFiles as $iniFile) {
+                if (is_readable($iniFile)) {
+                    $content = file_get_contents($iniFile);
+                    if (preg_match('/^\s*memory_limit\s*=\s*(.+?)\s*$/m', $content, $matches)) {
+                        $found = trim($matches[1]);
                     }
                 }
+            }
+
+            if ($found !== null) {
+                return $found;
             }
         }
 
         return null;
-    }
-
-    /**
-     * Try to detect a package's exact version.
-     *
-     * If the package seems to be a Git version, we extract the currently
-     * checked out commit using the command line.
-     */
-    private function findPackageVersion(string $path, string $fallback = null): ?string
-    {
-        if (file_exists("$path/.git")) {
-            $cwd = getcwd();
-            chdir($path);
-
-            $output = [];
-            $status = null;
-            exec('git rev-parse HEAD 2>&1', $output, $status);
-
-            chdir($cwd);
-
-            if ($status == 0) {
-                return isset($fallback) ? "$fallback ($output[0])" : $output[0];
-            }
-        }
-
-        return $fallback;
     }
 }

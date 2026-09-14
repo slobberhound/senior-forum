@@ -1,18 +1,18 @@
 import app from 'flarum/forum/app';
 import { extend } from 'flarum/common/extend';
-import SettingsPage from 'flarum/forum/components/SettingsPage';
+import type SettingsPage from 'flarum/forum/components/SettingsPage';
 import Switch from 'flarum/common/components/Switch';
 
 export default function () {
-  extend(SettingsPage.prototype, 'notificationsItems', function (this: SettingsPage, items) {
+  extend('flarum/forum/components/SettingsPage', 'notificationsItems', function (this: SettingsPage & Record<string, any>, items: any) {
     items.add(
       'followAfterReply',
       <Switch
-        state={this.user.preferences().followAfterReply}
-        onchange={(value) => {
+        state={!!this.user?.preferences()?.followAfterReply}
+        onchange={(value: boolean) => {
           this.followAfterReplyLoading = true;
 
-          this.user.savePreferences({ followAfterReply: value }).then(() => {
+          this.user!.savePreferences({ followAfterReply: value }).then(() => {
             this.followAfterReplyLoading = false;
             m.redraw();
           });
@@ -24,13 +24,37 @@ export default function () {
     );
 
     items.add(
+      'followAfterCreate',
+      <Switch
+        state={!!this.user?.preferences()?.followAfterCreate}
+        onchange={(value: boolean) => {
+          this.followAfterCreateLoading = true;
+
+          this.user!.savePreferences({ followAfterCreate: value }).then(() => {
+            this.followAfterCreateLoading = false;
+            m.redraw();
+          });
+        }}
+        loading={this.followAfterCreateLoading}
+      >
+        {app.translator.trans('flarum-subscriptions.forum.settings.follow_after_create_label')}
+      </Switch>
+    );
+
+    items.add(
       'notifyForAllPosts',
       <Switch
         id="flarum_subscriptions__notify_for_all_posts"
         state={!!this.user!.preferences()?.['flarum-subscriptions.notify_for_all_posts']}
         onchange={(val: boolean) => {
-          this.user!.savePreferences({ 'flarum-subscriptions.notify_for_all_posts': val });
+          this.notifyForAllPostsLoading = true;
+
+          this.user!.savePreferences({ 'flarum-subscriptions.notify_for_all_posts': val }).then(() => {
+            this.notifyForAllPostsLoading = false;
+            m.redraw();
+          });
         }}
+        loading={this.notifyForAllPostsLoading}
       >
         {app.translator.trans('flarum-subscriptions.forum.settings.notify_for_all_posts_label')}
       </Switch>

@@ -12,6 +12,7 @@ namespace Flarum\User;
 use Carbon\Carbon;
 use Flarum\Database\AbstractModel;
 use Flarum\User\Exception\InvalidConfirmationTokenException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
@@ -26,16 +27,10 @@ use Illuminate\Support\Str;
  */
 class RegistrationToken extends AbstractModel
 {
-    /**
-     * The attributes that should be mutated to dates.
-     *
-     * @var array
-     */
-    protected $dates = ['created_at'];
-
     protected $casts = [
         'user_attributes' => 'array',
-        'payload' => 'array'
+        'payload' => 'array',
+        'created_at' => 'datetime'
     ];
 
     /**
@@ -45,31 +40,19 @@ class RegistrationToken extends AbstractModel
      */
     public $incrementing = false;
 
-    /**
-     * {@inheritdoc}
-     */
     protected $primaryKey = 'token';
 
     /**
-     * The primary key is a random string, not an auto-incrementing integer.
-     * Without this, Eloquent casts the key to an integer before lookup, so a
-     * request supplying `0` matches any token MySQL coerces to `0` (i.e. any
-     * token that does not begin with a digit).
-     *
-     * @var string
+     * The token is a random string, not a number. Without this Eloquent binds
+     * a lookup as an integer, and on MySQL/MariaDB a lookup for `0` matches any
+     * token beginning with a letter (GHSA-55f2-h36g-96c3).
      */
     protected $keyType = 'string';
 
     /**
      * Generate an auth token for the specified user.
-     *
-     * @param string $provider
-     * @param string $identifier
-     * @param array $attributes
-     * @param array $payload
-     * @return static
      */
-    public static function generate(string $provider, string $identifier, array $attributes, array $payload)
+    public static function generate(string $provider, string $identifier, array $attributes, array $payload): static
     {
         $token = new static;
 
@@ -86,14 +69,9 @@ class RegistrationToken extends AbstractModel
     /**
      * Find the token with the given ID, and assert that it has not expired.
      *
-     * @param \Illuminate\Database\Eloquent\Builder<self> $query
-     * @param string $token
-     *
      * @throws InvalidConfirmationTokenException
-     *
-     * @return RegistrationToken
      */
-    public function scopeValidOrFail($query, string $token)
+    public function scopeValidOrFail(Builder $query, #[\SensitiveParameter] string $token): RegistrationToken
     {
         /** @var RegistrationToken|null $token */
         $token = $query->find($token);

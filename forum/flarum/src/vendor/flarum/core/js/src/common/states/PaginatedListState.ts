@@ -1,10 +1,22 @@
 import app from '../../common/app';
-import Model from '../Model';
-import { ApiQueryParamsPlural, ApiResponsePlural } from '../Store';
+import type Model from '../Model';
+import type { ApiQueryParamsPlural, ApiResponsePlural } from '../Store';
+import type Mithril from 'mithril';
 
-export interface Page<TModel> {
+export type SortMapItem =
+  | string
+  | {
+      sort: string;
+      label: Mithril.Children;
+    };
+
+export type SortMap = {
+  [key: string]: SortMapItem;
+};
+
+export interface Page<TModel extends Model> {
   number: number;
-  items: TModel[];
+  items: ApiResponsePlural<TModel> | TModel[];
 
   hasPrev?: boolean;
   hasNext?: boolean;
@@ -25,8 +37,16 @@ export interface PaginatedListRequestParams extends Omit<ApiQueryParamsPlural, '
 }
 
 export default abstract class PaginatedListState<T extends Model, P extends PaginatedListParams = PaginatedListParams> {
+  /**
+   * This value should not be relied upon when preloading an API document.
+   * In those cases the pageSize should be taken from the meta information of the preloaded
+   * document. Checkout `DiscussionListState.loadPage` for an example.
+   */
+  public static DEFAULT_PAGE_SIZE = 20;
+
   protected location!: PaginationLocation;
-  protected pageSize: number;
+  public pageSize: number | null;
+  public totalItems: number | null = null;
 
   protected pages: Page<T>[] = [];
   protected params: P = {} as P;
@@ -34,8 +54,16 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
   protected initialLoading: boolean = false;
   protected loadingPrev: boolean = false;
   protected loadingNext: boolean = false;
+  protected loadingPage: boolean = false;
 
-  protected constructor(params: P = {} as P, page: number = 1, pageSize: number = 20) {
+  /**
+   * The in-flight background refresh, if any. Deliberately not part of the
+   * `isLoading()` family: a revalidation is invisible by design, so exposing it
+   * there would put the loading state back on screen.
+   */
+  protected revalidating: Promise<void> | null = null;
+
+  protected constructor(params: P = {} as P, page: number = 1, pageSize: number | null = null) {
     this.params = params;
 
     this.location = { page };
@@ -51,7 +79,7 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
   }
 
   public loadPrev(): Promise<void> {
-    if (this.loadingPrev || this.getLocation().page === 1) return Promise.resolve();
+    if (this.loadingPrev || !this.hasPrev()) return Promise.resolve();
 
     this.loadingPrev = true;
 
@@ -108,12 +136,63 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
       ...reqParams,
       page: {
         ...reqParams.page,
-        offset: this.pageSize * (page - 1),
+        offset: (this.pageSize && this.pageSize * (page - 1)) || 0,
+        limit: this.pageSize || undefined,
       },
       include,
     };
 
-    return app.store.find<T[]>(this.type, params);
+    if (typeof params.include === 'undefined') {
+      delete params.include;
+    }
+
+    return app.store.find<T[]>(this.type, this.mutateRequestParams(params, page)).then((results) => {
+      const usedPerPage = results.payload?.meta?.perPage;
+      const usedTotal = results.payload?.meta?.page?.total;
+
+      /*
+       * If this state does not rely on a preloaded API document to know the page size,
+       * then there is no initial list, and therefore the page size can be taken from subsequent requests.
+       */
+      if (!this.pageSize || (usedPerPage && this.pageSize !== usedPerPage)) {
+        this.pageSize = usedPerPage || PaginatedListState.DEFAULT_PAGE_SIZE;
+      }
+
+      if (!this.totalItems || (usedTotal && this.totalItems !== usedTotal)) {
+        this.totalItems = usedTotal || null;
+      }
+
+      return results;
+    });
+  }
+
+  protected mutateRequestParams(params: ApiQueryParamsPlural, page: number): ApiQueryParamsPlural {
+    /*
+     * Support use of page[near]=
+     */
+    if (params.page?.near && this.hasItems()) {
+      delete params.page?.near;
+
+      const nextPage = this.location.page < page;
+
+      const offsets = this.getPages().map((page) => {
+        if ('payload' in page.items) {
+          return page.items.payload.meta?.page?.offset || 0;
+        }
+
+        return 0;
+      });
+
+      const minOffset = Math.min(...offsets);
+      const maxOffset = Math.max(...offsets);
+
+      const limit = this.pageSize || PaginatedListState.DEFAULT_PAGE_SIZE;
+
+      params.page ||= {};
+      params.page.offset = nextPage ? maxOffset + limit : Math.max(minOffset - limit, 0);
+    }
+
+    return params;
   }
 
   /**
@@ -152,14 +231,63 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
 
     this.clear();
 
+    return this.goto(page);
+  }
+
+  /**
+   * Reload the first page without taking the current results off screen.
+   *
+   * `refresh()` clears the list and shows the loading state before it asks the
+   * API for anything, which is what you want when the reader has changed what
+   * they are looking at: the old results are wrong, and showing them would be a
+   * lie. It is the wrong shape for a background catch-up — a reconnected
+   * websocket, a regained network — where what is on screen is still valid and
+   * merely out of date. There, clearing first means the reader watches content
+   * they already had disappear behind a spinner, and loses their scroll
+   * position, to service a request they never made.
+   *
+   * This keeps the list rendered and swaps the results in when they arrive. A
+   * failure resolves rather than rejecting: a background refresh that could not
+   * complete should leave the reader exactly as they were, not blank the page.
+   */
+  public revalidate(): Promise<void> {
+    // A second call while one is in flight would race to replace `pages`, and
+    // the loser would win by arriving last.
+    if (this.revalidating) return this.revalidating;
+
+    this.revalidating = this.loadPage(1)
+      .then((results) => {
+        this.pages = [];
+        this.parseResults(1, results);
+      })
+      .catch(() => {
+        // Deliberately swallowed. There is no user-initiated action to report
+        // a failure for, and the results already on screen remain the best
+        // answer available.
+      })
+      .finally(() => {
+        this.revalidating = null;
+      });
+
+    return this.revalidating;
+  }
+
+  public goto(page: number): Promise<void> {
     this.location = { page };
 
-    return this.loadPage()
+    if (!this.initialLoading) {
+      this.loadingPage = true;
+    }
+
+    return this.loadPage(page)
       .then((results) => {
         this.pages = [];
         this.parseResults(this.location.page, results);
       })
-      .finally(() => (this.initialLoading = false));
+      .finally(() => {
+        this.initialLoading = false;
+        this.loadingPage = false;
+      });
   }
 
   public getPages(): Page<T>[] {
@@ -170,7 +298,7 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
   }
 
   public isLoading(): boolean {
-    return this.initialLoading || this.loadingNext || this.loadingPrev;
+    return this.initialLoading || this.loadingNext || this.loadingPrev || this.loadingPage;
   }
   public isInitialLoading(): boolean {
     return this.initialLoading;
@@ -237,12 +365,94 @@ export default abstract class PaginatedListState<T extends Model, P extends Pagi
   }
 
   protected paramsChanged(newParams: P): boolean {
-    return Object.keys(newParams).some((key) => this.getParams()[key] !== newParams[key]);
+    return Object.keys(newParams).some((key) => {
+      const oldVal = this.getParams()[key];
+      const newVal = newParams[key];
+
+      if (oldVal === newVal) return false;
+
+      if (typeof oldVal === 'object' && oldVal !== null && typeof newVal === 'object' && newVal !== null) {
+        return JSON.stringify(oldVal) !== JSON.stringify(newVal);
+      }
+
+      return true;
+    });
   }
 
   protected getAllItems(): T[] {
     return this.getPages()
       .map((pg) => pg.items)
       .flat();
+  }
+
+  /**
+   * In the last request, has the user searched for a model?
+   */
+  isSearchResults(): boolean {
+    return !!this.params.q;
+  }
+
+  public push(model: T): void {
+    const lastPage = this.pages[this.pages.length - 1];
+
+    if (lastPage && lastPage.items.length < (this.pageSize || PaginatedListState.DEFAULT_PAGE_SIZE)) {
+      lastPage.items.push(model);
+    } else {
+      this.pages.push({
+        number: lastPage ? lastPage.number + 1 : 1,
+        items: [model],
+        hasNext: lastPage.hasNext,
+        hasPrev: Boolean(lastPage),
+      });
+    }
+
+    m.redraw();
+  }
+
+  getSort(): string {
+    return this.params.sort || '';
+  }
+
+  sortMap(): SortMap {
+    return {};
+  }
+
+  sortValue(sort: SortMapItem): string | undefined {
+    return typeof sort === 'string' ? sort : sort?.sort;
+  }
+
+  currentSort(): string | undefined {
+    return this.sortValue(this.sortMap()[this.getSort()]);
+  }
+
+  changeSort(sort: string) {
+    this.refreshParams(
+      {
+        ...this.params,
+        sort: sort,
+      },
+      1
+    );
+  }
+
+  changeFilter(key: string, value: any) {
+    this.refreshParams(
+      {
+        ...this.params,
+        filter: {
+          ...this.params.filter,
+          [key]: value,
+        },
+      },
+      1
+    );
+  }
+
+  remove(model: T): void {
+    const page = this.pages.find((pg) => pg.items.includes(model));
+
+    if (page) {
+      page.items = page.items.filter((item) => item !== model);
+    }
   }
 }

@@ -17,34 +17,13 @@ use Flarum\User\User;
 
 class DiscussionPolicy extends AbstractPolicy
 {
-    /**
-     * @var SettingsRepositoryInterface
-     */
-    protected $settings;
-
-    /**
-     * @param SettingsRepositoryInterface $settings
-     */
-    public function __construct(SettingsRepositoryInterface $settings)
-    {
-        $this->settings = $settings;
+    public function __construct(
+        protected SettingsRepositoryInterface $settings
+    ) {
     }
 
-    /**
-     * @param User $actor
-     * @param string $ability
-     * @param Discussion $discussion
-     * @return string|void
-     */
-    public function can(User $actor, $ability, Discussion $discussion)
+    public function can(User $actor, string $ability, Discussion $discussion): ?string
     {
-        // Meta-permissions that govern tag validation logic (not tag-scoped
-        // access) must not be intercepted by this catch-all. They have no
-        // per-tag variant and will always deny for non-admins if left in.
-        if ($ability === 'bypassTagCounts') {
-            return;
-        }
-
         // Wrap all discussion permission checks with some logic pertaining to
         // the discussion's tags. If the discussion has a tag that has been
         // restricted, the user must have the permission for that tag.
@@ -67,17 +46,66 @@ class DiscussionPolicy extends AbstractPolicy
                 return $this->allow();
             }
         }
+
+        return null;
+    }
+
+    /**
+     * Allow authors to rename their own discussion regardless of tag restrictions,
+     * subject to the same global `allow_renaming` setting as the core policy.
+     *
+     * Without this, the `can()` catch-all would deny the rename ability for authors
+     * in restricted tags because there is no tag-specific `discussion.rename` permission
+     * to grant — it is an implicit "own" ability checked in core's DiscussionPolicy.
+     * By returning a result here, `can()` is never reached for this case.
+     *
+     * We use `hasPermission('discussion.reply')` rather than `$actor->can('reply', $discussion)`
+     * to avoid a circular denial: `can('reply', $discussion)` would go back through this same
+     * policy's `can()` method, which would deny it for the same restricted-tag reason.
+     */
+    public function rename(User $actor, Discussion $discussion): ?string
+    {
+        if ($discussion->user_id == $actor->id && $actor->hasPermission('discussion.reply')) {
+            $allowRenaming = $this->settings->get('allow_renaming');
+
+            if ($allowRenaming === '-1'
+                || ($allowRenaming === 'reply' && $discussion->participant_count <= 1)
+                || (is_numeric($allowRenaming) && $discussion->created_at->diffInMinutes(null, true) < $allowRenaming)) {
+                return $this->allow();
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Allow authors to hide (delete) their own discussion regardless of tag restrictions,
+     * subject to the same conditions as the core policy.
+     *
+     * We use `hasPermission('discussion.reply')` rather than `$actor->can('reply', $discussion)`
+     * to avoid a circular denial: `can('reply', $discussion)` would go back through this same
+     * policy's `can()` method, which would deny it for the same restricted-tag reason.
+     *
+     * @see \Flarum\Discussion\Access\DiscussionPolicy::hide()
+     */
+    public function hide(User $actor, Discussion $discussion): ?string
+    {
+        if ($discussion->user_id == $actor->id
+            && $discussion->participant_count <= 1
+            && (! $discussion->hidden_at || $discussion->hidden_user_id == $actor->id)
+            && $actor->hasPermission('discussion.reply')
+        ) {
+            return $this->allow();
+        }
+
+        return null;
     }
 
     /**
      * This method checks, if the user is still allowed to edit the tags
      * based on the configuration item.
-     *
-     * @param User $actor
-     * @param Discussion $discussion
-     * @return string|void
      */
-    public function tag(User $actor, Discussion $discussion)
+    public function tag(User $actor, Discussion $discussion): ?string
     {
         if ($discussion->user_id == $actor->id && $actor->can('reply', $discussion)) {
             $allowEditTags = $this->settings->get('allow_tag_change');
@@ -85,10 +113,12 @@ class DiscussionPolicy extends AbstractPolicy
             if (
                 $allowEditTags === '-1'
                 || ($allowEditTags === 'reply' && $discussion->participant_count <= 1)
-                || (is_numeric($allowEditTags) && $discussion->created_at->diffInMinutes(new Carbon) < $allowEditTags)
+                || (is_numeric($allowEditTags) && $discussion->created_at->diffInMinutes(new Carbon, true) < $allowEditTags)
             ) {
                 return $this->allow();
             }
         }
+
+        return null;
     }
 }

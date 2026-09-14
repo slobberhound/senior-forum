@@ -31,9 +31,11 @@ flarum-gdpr:
                 yes: Yes
                 no: No
                 pii_tooltip: This column is considered personally identifiable information and will be redacted in anonymized contexts (e.g. anonymized event payloads).
-                redacted_on_export_tooltip: This column's value is blanked (set to null) when generating a user data export. The column still appears in the export with a null value.
+                redacted_on_export_tooltip: "This column's value is blanked (set to null) when generating a user data export. The column still appears in the export with a null value."
         nav:
             gdpr_button: GDPR Integrations
+            gdpr_title: => flarum-gdpr.admin.gdpr_page.description
+
         permissions:
             process_erasure: Process erasure requests
             process_export_for_others: Request and receive data exports for other users
@@ -55,19 +57,21 @@ flarum-gdpr:
                 help_text: Before deciding on which actions to use on your forum, it is vital to understand which data is integrated, and how it is handled for both anonymization and deletion. Vist the GDPR overview to understand how data is handled, and which optional extensions have registered their data to be handled by this extension.
         userlist:
             columns:
-                gdpr_actions:
-                    export: Export data for {username}
+                user_actions:
+                    data_export:
+                        button: Export
+                        tooltip: Export data for {username}
 
     lib:
         data:
             avatar:
                 delete_description: Deletes the user's avatar from the filesystem.
                 export_description: Retrieves the user's avatar from the filesystem and includes it in the export.
-            default_user_action: No action, handled by default user table data handling.
             discussions:
                 export_description: Exports all discussions the user has started. Data restricted to title and creation date.
             forum:
                 export_description: Exports the forum title, url, username, email and the current date.
+            default_user_action: "No action, handled by default user table data handling."
             no_action: No action taken.
             posts:
                 anonymize_description: Removes the IP address from all posts the user has made.
@@ -90,8 +94,6 @@ flarum-gdpr:
         confirm_erasure:
             subject: Confirm your account erasure request
             body: |
-                Hey {display_name}!
-
                 Someone (hopefully you) just requested to erase the account `{display_name}`.
 
                 To confirm this action, please follow the following link, after which your request will be processed by our team.
@@ -102,21 +104,15 @@ flarum-gdpr:
             deletion:
                 subject: Account deletion completed
                 body: |
-                    Hey {display_name}!
-
                     This is an automatic, final notification that your account has been deleted.
             anonymization:
                 subject: Account anonymization completed
                 body: |
-                    Hey {display_name}!
-
                     This is an automatic, final notification that your account has been anonymized.
 
         erasure_cancelled:
             subject: Account erasure request cancelled
             body: |
-                Hey {display_name}!
-
                 This is an automatic notification that your request to cancel account deletion has been processed.
 
                 Your account will no longer be deleted.
@@ -124,8 +120,6 @@ flarum-gdpr:
         export_available:
             subject: Data export available
             body: |
-                Hey {display_name}!
-
                 You requested an export of the account data for {username}. This export has successfully been generated and is now available:
 
                 {url}
@@ -157,18 +151,18 @@ flarum-gdpr:
             export_data_help: "Requesting data export will provide you with a downloadable copy of all the information associated with your account. This includes posts, comments, and profile details."
             request_erasure_button: Erase Account
             request_erasure_help: "Requesting erasure will permanently delete your account and all associated data. This action is irreversible. Before proceeding, ensure you have saved any content you wish to keep."
-        
+
 
         process_erasure:
             confirm: Are you sure you want to erase {name}'s account under {mode} mode?
             title: Process erasure request
             text: "{name} has requested account erasure."
-            requested_at: "Requested: {date}"
-            confirmed_at: "Confirmed: {date}"
-            eligible_at: "Eligible for auto-processing: {date}"
             comments_label: Comments (optional)
             anonymization_button: Anonymize user
             deletion_button: Delete user
+            requested_at: "Requested: {date}"
+            confirmed_at: "Confirmed: {date}"
+            eligible_at: "Eligible for auto-processing: {date}"
 
         request_erasure:
             title: Request account erasure
@@ -186,3 +180,17 @@ flarum-gdpr:
         notification:
             export-ready: "Your data export for {username} is now ready to download."
         export_file: Export of user data for {username} ({email}) prepared at {date} from {forumTitle} ({url})
+
+# Labels for the audit log entries this extension produces, rendered by the (optional)
+# flarum/audit browser. Defined under the flarum-audit namespace so the audit frontend
+# resolves them, but shipped here so they travel with the extension that owns the actions.
+flarum-audit:
+    lib:
+        browser:
+            user:
+                gdpr_erasure_requested: Requested erasure of {username}'s data
+                gdpr_erasure_confirmed: Confirmed the erasure request for {username}'s data
+                gdpr_erasure_cancelled: Cancelled the erasure request for {username}'s data
+                gdpr_anonymized: Anonymized {username}'s data
+                gdpr_deleted: Deleted {username}'s data
+                gdpr_exported: Exported {username}'s data

@@ -10,6 +10,8 @@
 namespace Flarum\Frontend;
 
 use Flarum\Formatter\XsltPolyfill;
+use Flarum\Foundation\Config;
+use Flarum\Frontend\Compiler\VersionerInterface;
 use Flarum\Frontend\Driver\TitleDriverInterface;
 use Illuminate\Contracts\Filesystem\Factory as FilesystemFactory;
 use Illuminate\Contracts\Support\Renderable;
@@ -25,66 +27,48 @@ class Document implements Renderable
 {
     /**
      * The title of the document, displayed in the <title> tag.
-     *
-     * @var null|string
      */
-    public $title;
+    public ?string $title = null;
 
     /**
      * The language of the document, displayed as the value of the attribute `lang` in the <html> tag.
-     *
-     * @var null|string
      */
-    public $language;
+    public ?string $language = null;
 
     /**
      * The text direction of the document, displayed as the value of the attribute `dir` in the <html> tag.
-     *
-     * @var null|string
      */
-    public $direction;
+    public ?string $direction = null;
 
     /**
      * The name of the frontend app view to display.
-     *
-     * @var string
      */
-    public $appView = 'flarum::frontend.app';
+    public string $appView = 'flarum::frontend.app';
 
     /**
      * The name of the frontend layout view to display.
-     *
-     * @var string
      */
-    public $layoutView;
+    public string $layoutView;
 
     /**
      * The name of the frontend content view to display.
-     *
-     * @var string
      */
-    public $contentView = 'flarum::frontend.content';
+    public string $contentView = 'flarum::frontend.content';
 
     /**
      * The SEO content of the page, displayed within the layout in <noscript> tags.
-     *
-     * @var string|Renderable
      */
-    public $content;
+    public string|Renderable|null $content = null;
 
     /**
      * Other variables to preload into the Flarum JS.
-     *
-     * @var array
      */
-    public $payload = [];
+    public array $payload = [];
 
     /**
      * An array of meta tags to append to the page's <head>.
-     *
-     * @var array
      */
-    public $meta = [];
+    public array $meta = [];
 
     /**
      * The canonical URL for this page.
@@ -92,56 +76,63 @@ class Document implements Renderable
      * This will signal to search engines what URL should be used for this
      * content, if it can be found under multiple addresses. This is an
      * important tool to tackle duplicate content.
-     *
-     * @var null|string
      */
-    public $canonicalUrl;
+    public ?string $canonicalUrl = null;
 
     /**
      * Which page of content are we on?
      *
      * This is used to build prev/next meta links for SEO.
-     *
-     * @var null|int
      */
-    public $page;
+    public ?int $page = null;
 
     /**
      * Is there a next page?
      *
      * This is used with $page to build next meta links for SEO.
-     *
-     * @var null|bool
      */
-    public $hasNextPage;
+    public ?bool $hasNextPage = null;
 
     /**
-     * An array of strings to append to the page's <head>.
-     *
-     * @var array
+     * An array of strings to append to the page's <head>, rendered *after*
+     * the forum/admin stylesheet so that user-supplied <style>/<link> blocks
+     * correctly override core CSS.
      */
-    public $head = [];
+    public array $head = [];
+
+    /**
+     * An array of strings to render in <head> *before* the forum/admin
+     * stylesheet. Use this for hints and scripts that must take effect
+     * before first paint — preconnect hints to additional origins, an
+     * inline script that sets data-theme on <html>, etc.
+     *
+     * Anything that depends on CSS variables, computed styles, or that
+     * should be able to override the forum stylesheet belongs in $head.
+     */
+    public array $preHead = [];
+
+    /**
+     * Inline critical CSS emitted before the main stylesheet link.
+     * Populated by FrontendServiceProvider to give the browser a
+     * theme-accurate body background to paint while the main stylesheet
+     * is being fetched.
+     */
+    public string $criticalCss = '';
 
     /**
      * An array of strings to prepend before the page's </body>.
-     *
-     * @var array
      */
-    public $foot = [];
+    public array $foot = [];
 
     /**
      * An array of JavaScript URLs to load.
-     *
-     * @var array
      */
-    public $js = [];
+    public array $js = [];
 
     /**
      * An array of CSS URLs to load.
-     *
-     * @var array
      */
-    public $css = [];
+    public array $css = [];
 
     /**
      * An array of preloaded assets.
@@ -163,33 +154,31 @@ class Document implements Renderable
      *
      * @var array
      */
-    public $preloads = [];
+    public array $preloads = [];
 
     /**
-     * @var Factory
+     * Document extra attributes.
+     *
+     * @var array<string, string|callable|array>
      */
-    protected $view;
+    public array $extraAttributes = [
+        'class' => [],
+    ];
 
-    /**
-     * @var array
-     */
-    protected $forumApiDocument;
-
-    /**
-     * @var Request
-     */
-    protected $request;
-
-    public function __construct(Factory $view, array $forumApiDocument, Request $request)
-    {
-        $this->view = $view;
-        $this->forumApiDocument = $forumApiDocument;
-        $this->request = $request;
+    public function __construct(
+        protected Factory $view,
+        protected array $forumApiDocument,
+        protected Request $request,
+        protected TitleDriverInterface $titleDriver,
+        protected Config $config,
+        /**
+         * We need the versioner to get the revisions of split chunks.
+         */
+        protected VersionerInterface $versioner,
+        protected FilesystemFactory $filesystem,
+    ) {
     }
 
-    /**
-     * @return string
-     */
     public function render(): string
     {
         $this->view->share('forum', Arr::get($this->forumApiDocument, 'data.attributes'));
@@ -197,9 +186,6 @@ class Document implements Renderable
         return $this->makeView()->render();
     }
 
-    /**
-     * @return View
-     */
     protected function makeView(): View
     {
         return $this->view->make($this->appView)->with([
@@ -211,16 +197,17 @@ class Document implements Renderable
             'js' => $this->makeJs(),
             'head' => $this->makeHead(),
             'foot' => $this->makeFoot(),
+            'criticalCss' => $this->criticalCss,
+            'extraAttributes' => $this->makeExtraAttributes(),
+            'extraClasses' => $this->makeExtraClasses(),
+            'revisions' => $this->versioner->allRevisions(),
+            'debug' => $this->config->inDebugMode(),
         ]);
     }
 
-    /**
-     * @return string
-     */
     protected function makeTitle(): string
     {
-        // @todo v2.0 inject as dependency instead
-        return resolve(TitleDriverInterface::class)->makeTitle($this, $this->request, $this->forumApiDocument);
+        return $this->titleDriver->makeTitle($this, $this->request, $this->forumApiDocument);
     }
 
     protected function makeLayout(): ?View
@@ -232,9 +219,6 @@ class Document implements Renderable
         return null;
     }
 
-    /**
-     * @return View
-     */
     protected function makeContent(): View
     {
         return $this->view->make($this->contentView)->with('content', $this->content);
@@ -253,14 +237,100 @@ class Document implements Renderable
         }, $this->preloads);
     }
 
-    /**
-     * @return string
-     */
+    protected function makeExtraClasses(): array
+    {
+        $classes = [];
+
+        $extraClasses = $this->extraAttributes['class'] ?? [];
+
+        foreach ($extraClasses as $class) {
+            if (is_callable($class)) {
+                $class = $class($this->request);
+            }
+
+            $classes = array_merge($classes, (array) $class);
+        }
+
+        return $classes;
+    }
+
+    protected function makeExtraAttributes(): string
+    {
+        $attributes = [];
+
+        foreach ($this->extraAttributes as $key => $value) {
+            if ($key === 'class') {
+                continue;
+            }
+
+            if (is_callable($value)) {
+                $value = $value($this->request);
+            }
+
+            $attributes[$key] = $value;
+        }
+
+        return array_reduce(array_keys($attributes), function (string $carry, string $key) use ($attributes): string {
+            $value = $attributes[$key];
+
+            if (is_array($value)) {
+                $value = implode(' ', $value);
+            }
+
+            return $carry.' '.$key.'="'.e($value).'"';
+        }, '');
+    }
+
+    protected function makePreconnects(): array
+    {
+        $forumOrigin = $this->config->url()->getScheme().'://'.$this->config->url()->getHost();
+
+        $urls = array_merge($this->css, $this->js, array_column($this->preloads, 'href'));
+
+        $seen = [];
+        $tags = [];
+
+        foreach ($urls as $url) {
+            if (empty($url)) {
+                continue;
+            }
+
+            $parts = parse_url($url);
+
+            if (empty($parts['host'])) {
+                continue;
+            }
+
+            $origin = $parts['scheme'].'://'.$parts['host'];
+
+            if ($origin === $forumOrigin || isset($seen[$origin])) {
+                continue;
+            }
+
+            $seen[$origin] = true;
+            $escaped = e($origin);
+            $tags[] = '<link rel="preconnect" href="'.$escaped.'" crossorigin>';
+            $tags[] = '<link rel="dns-prefetch" href="'.$escaped.'">';
+        }
+
+        return $tags;
+    }
+
     protected function makeHead(): string
     {
-        $head = array_map(function ($url) {
-            return '<link rel="stylesheet" href="'.e($url).'">';
-        }, $this->css);
+        // The forum/admin stylesheet is render-blocking (parser-discovered
+        // <link rel="stylesheet">), so anything that must be in effect *before*
+        // first paint — preconnect hints, and anything pushed to $preHead by
+        // content callbacks (e.g. the inline data-theme script) — precedes it.
+        // Everything else — extension head content, JS preloads, meta tags,
+        // polyfills — comes after so it doesn't delay paint and so user
+        // overrides like custom <style> blocks correctly win the cascade.
+        $head = $this->makePreconnects();
+        $head = array_merge($head, $this->preHead);
+
+        foreach ($this->css as $url) {
+            $head[] = '<link rel="stylesheet" href="'.e($url).'" fetchpriority="high">';
+        }
 
         if ($this->page) {
             if ($this->page > 1) {
@@ -299,13 +369,10 @@ class Document implements Renderable
      *
      * Browsers with native XSLT pay the cost of the detector only (~200
      * bytes); only affected browsers fetch the polyfill itself.
-     *
-     * @return string|null
      */
-    private function makeXsltPolyfillLoader()
+    private function makeXsltPolyfillLoader(): ?string
     {
-        // @todo v2.0 inject FilesystemFactory as dependency instead
-        $url = XsltPolyfill::publicUrl(resolve(FilesystemFactory::class));
+        $url = XsltPolyfill::publicUrl($this->filesystem);
         if ($url === null) {
             return null;
         }
@@ -325,9 +392,6 @@ class Document implements Renderable
 HTML;
     }
 
-    /**
-     * @return string
-     */
     protected function makeJs(): string
     {
         return implode("\n", array_map(function ($url) {
@@ -335,31 +399,22 @@ HTML;
         }, $this->js));
     }
 
-    /**
-     * @return string
-     */
     protected function makeFoot(): string
     {
         return implode("\n", $this->foot);
     }
 
-    /**
-     * @return array
-     */
     public function getForumApiDocument(): array
     {
         return $this->forumApiDocument;
     }
 
-    /**
-     * @param array $forumApiDocument
-     */
-    public function setForumApiDocument(array $forumApiDocument)
+    public function setForumApiDocument(array $forumApiDocument): void
     {
         $this->forumApiDocument = $forumApiDocument;
     }
 
-    public static function setPageParam(string $url, ?int $page)
+    public static function setPageParam(string $url, ?int $page): string
     {
         if (! $page || $page === 1) {
             return self::setQueryParam($url, 'page', null);
@@ -371,7 +426,7 @@ HTML;
     /**
      * Set or override a query param on a string URL to a particular value.
      */
-    protected static function setQueryParam(string $url, string $key, ?string $value)
+    protected static function setQueryParam(string $url, string $key, ?string $value): string
     {
         if (filter_var($url, FILTER_VALIDATE_URL)) {
             $urlParts = parse_url($url);
@@ -393,8 +448,8 @@ HTML;
             }
 
             return $newUrl;
-        } else {
-            return $url;
         }
+
+        return $url;
     }
 }

@@ -9,8 +9,11 @@
 
 namespace Flarum\Frontend\Compiler;
 
-use Flarum\Frontend\Compiler\Source\SourceCollector;
+use Flarum\Frontend\Compiler\Concerns\HasSources;
+use Flarum\Frontend\Compiler\Source\FileSource;
 use Flarum\Frontend\Compiler\Source\SourceInterface;
+use Flarum\Frontend\Compiler\Source\StringSource;
+use Flarum\Settings\SettingsRepositoryInterface;
 use Illuminate\Contracts\Filesystem\Cloud;
 
 /**
@@ -18,38 +21,16 @@ use Illuminate\Contracts\Filesystem\Cloud;
  */
 class RevisionCompiler implements CompilerInterface
 {
-    const EMPTY_REVISION = 'empty';
+    use HasSources;
 
-    /**
-     * @var Cloud
-     */
-    protected $assetsDir;
+    public const EMPTY_REVISION = 'empty';
 
-    /**
-     * @var VersionerInterface
-     */
-    protected $versioner;
-
-    /**
-     * @var string
-     */
-    protected $filename;
-
-    /**
-     * @var callable[]
-     */
-    protected $sourcesCallbacks = [];
-
-    /**
-     * @param Cloud $assetsDir
-     * @param string $filename
-     * @param VersionerInterface|null $versioner @deprecated nullable will be removed at v2.0
-     */
-    public function __construct(Cloud $assetsDir, string $filename, VersionerInterface $versioner = null)
-    {
-        $this->assetsDir = $assetsDir;
-        $this->filename = $filename;
-        $this->versioner = $versioner ?: new FileVersioner($assetsDir);
+    public function __construct(
+        protected Cloud $assetsDir,
+        protected string $filename,
+        protected SettingsRepositoryInterface $settings,
+        protected VersionerInterface $versioner,
+    ) {
     }
 
     public function getFilename(): string
@@ -57,50 +38,94 @@ class RevisionCompiler implements CompilerInterface
         return $this->filename;
     }
 
-    public function setFilename(string $filename)
+    public function setFilename(string $filename): void
     {
         $this->filename = $filename;
     }
 
-    public function commit(bool $force = false)
+    /**
+     * Recompile this asset and record its revision. Files are only written when
+     * the compiled output actually differs from what the revision manifest says
+     * is on disk (or the file has gone missing) — so routine rebuilds of
+     * unchanged assets are complete no-ops with zero writes.
+     *
+     * @param bool $force write unconditionally, even when the output is
+     *                    byte-identical — the trust-nothing repair path for when
+     *                    the on-disk state can't be relied on. Not a per-request
+     *                    tool: recompiling is what every commit() already does.
+     */
+    public function commit(bool $force = false): void
     {
         $sources = $this->getSources();
 
+        // Render the output once and derive the revision from it. The revision
+        // must change if and only if the bytes a client would download change —
+        // so it is a hash of the compiled OUTPUT, not of source paths/mtimes
+        // (which move on every redeploy or extension toggle even when the result
+        // is byte-identical, and can miss a real change made within the same
+        // second) and not of the raw source content (which for LESS misses
+        // @import contents and variable/import overrides, and for JS misses the
+        // sourcemap and format rewrite the written file actually carries).
+        $this->pendingSidecars = [];
+
+        $output = $this->renderOutput($sources);
+
+        $newRevision = $output === null ? static::EMPTY_REVISION : $this->hashOutput($output);
+
         $oldRevision = $this->versioner->getRevision($this->filename);
 
-        $newRevision = $this->calculateRevision($sources);
+        // The exists() arm repairs a deleted file whose revision is still
+        // recorded; it is guarded on $output so an empty bundle — which
+        // legitimately has no file — doesn't re-record EMPTY_REVISION (and
+        // rewrite the whole manifest) on every commit.
+        if ($force || $oldRevision !== $newRevision || ($output !== null && ! $this->assetsDir->exists($this->filename))) {
+            if ($output !== null) {
+                $this->assetsDir->put($this->filename, $output);
 
-        // In case the previous and current revisions do not match
-        // Or no file was written yet, let's save the file to disk.
-        if ($force || $oldRevision !== $newRevision || ! $this->assetsDir->exists($this->filename)) {
-            if (! $this->save($this->filename, $sources)) {
-                // If no file was written (because the sources were empty), we
-                // will set the revision to a special value so that we can tell
-                // that this file does not have a URL.
-                $newRevision = static::EMPTY_REVISION;
+                $this->writePendingSidecars();
             }
 
             $this->versioner->putRevision($this->filename, $newRevision);
         }
     }
 
-    public function addSources(callable $callback)
+    /**
+     * Sidecar files (e.g. JsCompiler's `.map`) queued by renderOutput() during
+     * the current commit, written only if the primary file is — so an unchanged
+     * bundle rewrites nothing at all.
+     *
+     * @var array<string, string> filename => content
+     */
+    protected array $pendingSidecars = [];
+
+    protected function writePendingSidecars(): void
     {
-        $this->sourcesCallbacks[] = $callback;
+        foreach ($this->pendingSidecars as $file => $content) {
+            $this->assetsDir->put($file, $content);
+        }
+    }
+
+    protected function hashOutput(string $content): string
+    {
+        return hash('crc32b', $content);
     }
 
     /**
-     * @return SourceInterface[]
+     * Produce the exact bytes to write to the primary asset file, or null when
+     * there is nothing to write (empty sources). This is what the revision is
+     * hashed from, so it must be identical to what gets committed — subclasses
+     * that transform or add to the output (e.g. JsCompiler's sourcemap handling)
+     * override this and queue any sidecar files (like the `.map`) on
+     * {@see $pendingSidecars} rather than writing them, so sidecars are only
+     * written when the bundle itself is.
+     *
+     * @param SourceInterface[] $sources
      */
-    protected function getSources(): array
+    protected function renderOutput(array $sources): ?string
     {
-        $sources = new SourceCollector;
+        $content = $this->compile($sources);
 
-        foreach ($this->sourcesCallbacks as $callback) {
-            $callback($sources);
-        }
-
-        return $sources->getSources();
+        return $content === '' ? null : $content;
     }
 
     public function getUrl(): ?string
@@ -129,22 +154,6 @@ class RevisionCompiler implements CompilerInterface
     }
 
     /**
-     * @param string $file
-     * @param SourceInterface[] $sources
-     * @return bool true if the file was written, false if there was nothing to write
-     */
-    protected function save(string $file, array $sources): bool
-    {
-        if ($content = $this->compile($sources)) {
-            $this->assetsDir->put($file, $content);
-
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
      * @param SourceInterface[] $sources
      */
     protected function compile(array $sources): string
@@ -163,26 +172,7 @@ class RevisionCompiler implements CompilerInterface
         return $string;
     }
 
-    /**
-     * @param SourceInterface[] $sources
-     */
-    protected function calculateRevision(array $sources): string
-    {
-        $cacheDifferentiator = [$this->getCacheDifferentiator()];
-
-        foreach ($sources as $source) {
-            $cacheDifferentiator[] = $source->getCacheDifferentiator();
-        }
-
-        return hash('crc32b', serialize($cacheDifferentiator));
-    }
-
-    protected function getCacheDifferentiator(): ?array
-    {
-        return null;
-    }
-
-    public function flush()
+    public function flush(): void
     {
         if ($this->versioner->getRevision($this->filename) !== null) {
             $this->delete($this->filename);
@@ -191,10 +181,15 @@ class RevisionCompiler implements CompilerInterface
         }
     }
 
-    protected function delete(string $file)
+    protected function delete(string $file): void
     {
         if ($this->assetsDir->exists($file)) {
             $this->assetsDir->delete($file);
         }
+    }
+
+    protected function allowedSourceTypes(): array
+    {
+        return [FileSource::class, StringSource::class];
     }
 }

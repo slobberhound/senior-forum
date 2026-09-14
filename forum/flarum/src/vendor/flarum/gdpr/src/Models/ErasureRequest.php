@@ -24,13 +24,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $reason
  * @property Carbon      $created_at
  * @property Carbon|null $user_confirmed_at
- * @property string|null $confirmation_ip
  * @property int|null    $processed_by
  * @property User|null   $processedBy
  * @property string|null $processor_comment
  * @property Carbon|null $processed_at
  * @property string|null $processed_mode
  * @property Carbon|null $cancelled_at
+ * @property string|null $confirmation_ip
  */
 class ErasureRequest extends AbstractModel
 {
@@ -47,14 +47,14 @@ class ErasureRequest extends AbstractModel
 
     protected $table = 'gdpr_erasure';
 
-    protected $guarded = ['id'];
-
     protected $casts = [
-        'created_at'        => 'datetime',
+        'created_at' => 'datetime',
         'user_confirmed_at' => 'datetime',
-        'processed_at'      => 'datetime',
-        'cancelled_at'      => 'datetime',
+        'processed_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
+
+    protected $guarded = ['id'];
 
     public function user(): BelongsTo
     {
@@ -69,5 +69,10 @@ class ErasureRequest extends AbstractModel
     public function isConfirmed(): bool
     {
         return $this->status === ErasureRequest::STATUS_USER_CONFIRMED && $this->user_confirmed_at;
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->status === ErasureRequest::STATUS_CANCELLED || $this->cancelled_at;
     }
 }

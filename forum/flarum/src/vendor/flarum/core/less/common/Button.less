@@ -5,12 +5,14 @@
 // Make the div behave like a button
 .ButtonGroup {
   position: relative;
-  display: inline-block;
-  vertical-align: middle;
+  display: inline-flex;
+  gap: 1px;
 
   > .Button {
     position: relative;
-    float: left;
+    flex-shrink: 0;
+    flex-grow: 0;
+
     // Bring the "active" button to the front
     &:hover,
     &:focus,
@@ -19,22 +21,39 @@
       z-index: 2;
     }
 
-    &:not(:first-child):not(:last-child):not(.Dropdown-toggle) {
+    &:not(:first-of-type):not(:last-of-type):not(.Dropdown-toggle) {
       border-radius: 0;
     }
-    &:first-child:not(:last-child):not(.Dropdown-toggle) {
+    &:first-of-type:not(:last-of-type):not(.Dropdown-toggle) {
       margin-left: 0;
       border-top-right-radius: 0;
       border-bottom-right-radius: 0;
     }
-    &:last-child:not(:first-child), &.Dropdown-toggle:not(:first-child) {
+    &:last-of-type:not(:first-of-type), &.Dropdown-toggle:not(:first-of-type) {
       border-top-left-radius: 0;
       border-bottom-left-radius: 0;
     }
+
+    .Form--centered & {
+      margin-left: 0;
+      margin-right: 0;
+    }
   }
 
-  .Button + .Button {
-    margin-left: 1px;
+  &, & > .Button {
+    max-width: 100%;
+  }
+
+  &.itemCount1 > .Button {
+    flex-grow: 1;
+  }
+}
+
+.ButtonGroup--block {
+  width: 100%;
+
+  .Button {
+    flex-grow: 1;
   }
 }
 
@@ -42,8 +61,14 @@
 // Buttons
 // --------------------------------------------------
 
+.Button, .LinkButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
 .Button {
-  display: inline-block;
+  justify-content: center;
   margin-bottom: 0; // For input.btn
   text-align: center;
   vertical-align: middle;
@@ -64,7 +89,7 @@
   &:active,
   &.active,
   .open > &.Dropdown-toggle {
-    .box-shadow(inset 0 3px 5px rgba(0, 0, 0, .125));
+    box-shadow: inset 0 3px 5px rgba(0, 0, 0, .125);
   }
 
   &.disabled,
@@ -93,7 +118,7 @@
   }
 
   &:hover,
-  &:focus,
+  &:focus-visible,
   &.focus {
     background-color: var(--button-bg-hover);
   }
@@ -131,7 +156,7 @@
   }
   &:active,
   &.active,
-  &:focus,
+  &:focus-visible,
   &.focus,
   .open > &.Dropdown-toggle {
     background: transparent !important;
@@ -139,14 +164,21 @@
     color: var(--link-color);
   }
 }
+.Button--compact {
+  padding: 4px 10px;
+}
 .Button--text {
   background: transparent !important;
   padding: 0;
-  color: inherit !important;
+  --button-color: inherit;
   line-height: inherit;
+  vertical-align: baseline;
 
   &:hover {
     text-decoration: underline;
+  }
+  &.Dropdown-toggle:hover {
+    text-decoration: none;
   }
   &:active,
   &.active,
@@ -154,21 +186,35 @@
     box-shadow: none;
   }
 }
+.Button--link.Button--text {
+  .text-link();
+  --button-color: currentColor;
+}
 .Button--primary {
   .Button--color-auto('button-primary');
   font-weight: bold;
   padding-left: 20px;
   padding-right: 20px;
-
-  .Button-icon {
-    display: none;
-  }
 }
 .Button--inverted {
   .Button--color-auto('button-inverted');
 }
 .Button--danger {
   .Button--color-auto('control-danger');
+}
+.Button--success {
+  .Button--color-auto('control-success');
+}
+.Button--warning {
+  .Button--color-auto('control-warning');
+}
+.Button--dashed {
+  background: none;
+  border: 1px dashed var(--button-bg);
+}
+.Button--outline {
+  background: none;
+  border: 1px solid var(--button-bg);
 }
 .Button--more {
   padding: 2px 4px;
@@ -178,8 +224,8 @@
     margin: 0;
   }
 }
-.Button--block {
-  display: block;
+.Button--block() {
+  display: flex;
   width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -189,13 +235,23 @@
     margin-top: 5px;
   }
 }
+// FontAwesome Kit dynamically injects a stylesheet that sets `display: block` (via --fa-display)
+// on SVG elements it injects, breaking the button's inline-flex layout.
+// Scoped to inside .Button so hiding rules that follow (.Button--icon, .Dropdown--split)
+// can override this by coming later in the cascade at equal specificity.
+.Button .Button-icon,
+.Button .Button-caret {
+  display: inline-block;
+}
+
 // Little round icon buttons
-.Button--icon {
+.Button--icon() {
   width: 36px;
   text-align: center;
   padding: 8px 0;
 
-  .Button-label, .Button-caret {
+  .Button-label,
+  .Button-caret {
     display: none;
   }
   .Button-icon {
@@ -204,19 +260,36 @@
     margin: 0;
   }
 }
+// Apply the mixin to the class selector so DOM elements with class="Button--icon"
+// get the same styles (hides label/caret, sizes the icon correctly).
+.Button--icon {
+  .Button--icon();
+}
 .SessionDropdown .Dropdown-toggle {
   border-radius: 18px;
 
   .Avatar {
-    margin: -2px 5px -2px -6px;
+    margin: -2px 0 -2px -6px;
     .Avatar--size(24px);
   }
 }
-.Button-icon {
-  margin-right: 7px;
+.Button-label {
+  line-height: inherit;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.Button-labelText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.Button-helperText {
+  font-size: 0.73rem;
+  color: var(--muted-more-color);
 }
 .Button-icon,
 .Button-caret {
+  line-height: inherit;
   font-size: 14px;
 }
 .Button-caret {

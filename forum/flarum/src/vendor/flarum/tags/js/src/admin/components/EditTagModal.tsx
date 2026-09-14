@@ -1,18 +1,19 @@
 import app from 'flarum/admin/app';
-import Modal, { IInternalModalAttrs } from 'flarum/common/components/Modal';
+import FormModal, { IFormModalAttrs } from 'flarum/common/components/FormModal';
 import Button from 'flarum/common/components/Button';
 import ColorPreviewInput from 'flarum/common/components/ColorPreviewInput';
+import Select from 'flarum/common/components/Select';
 import ItemList from 'flarum/common/utils/ItemList';
 import { slug } from 'flarum/common/utils/string';
 import Stream from 'flarum/common/utils/Stream';
+import extractText from 'flarum/common/utils/extractText';
+import Form from 'flarum/common/components/Form';
+import type Mithril from 'mithril';
 
 import tagLabel from '../../common/helpers/tagLabel';
-import type Mithril from 'mithril';
 import type Tag from '../../common/models/Tag';
-import extractText from 'flarum/common/utils/extractText';
-import { ModelIdentifier } from 'flarum/common/Model';
 
-export interface EditTagModalAttrs extends IInternalModalAttrs {
+export interface EditTagModalAttrs extends IFormModalAttrs {
   primary?: boolean;
   model?: Tag;
 }
@@ -21,7 +22,7 @@ export interface EditTagModalAttrs extends IInternalModalAttrs {
  * The `EditTagModal` component shows a modal dialog which allows the user
  * to create or edit a tag.
  */
-export default class EditTagModal extends Modal<EditTagModalAttrs> {
+export default class EditTagModal extends FormModal<EditTagModalAttrs> {
   tag!: Tag;
 
   name!: Stream<string>;
@@ -30,7 +31,8 @@ export default class EditTagModal extends Modal<EditTagModalAttrs> {
   color!: Stream<string>;
   icon!: Stream<string>;
   isHidden!: Stream<boolean>;
-  primary!: Stream<boolean>;
+  isPrimary!: Stream<boolean>;
+  defaultSort!: Stream<string>;
 
   oninit(vnode: Mithril.Vnode<EditTagModalAttrs, this>) {
     super.oninit(vnode);
@@ -38,12 +40,13 @@ export default class EditTagModal extends Modal<EditTagModalAttrs> {
     this.tag = this.attrs.model || app.store.createRecord('tags');
 
     this.name = Stream(this.tag.name() || '');
-    this.slug = Stream(this.tag.slug() || '');
+    this.slug = Stream(this.tag.storedSlug() || '');
     this.description = Stream(this.tag.description() || '');
     this.color = Stream(this.tag.color() || '');
     this.icon = Stream(this.tag.icon() || '');
     this.isHidden = Stream(this.tag.isHidden() || false);
-    this.primary = Stream(this.attrs.primary || false);
+    this.isPrimary = Stream(this.attrs.primary || false);
+    this.defaultSort = Stream(this.tag.defaultSort() || '');
   }
 
   className() {
@@ -59,7 +62,7 @@ export default class EditTagModal extends Modal<EditTagModalAttrs> {
   content() {
     return (
       <div className="Modal-body">
-        <div className="Form">{this.fields().toArray()}</div>
+        <Form>{this.fields().toArray()}</Form>
       </div>
     );
   }
@@ -137,9 +140,11 @@ export default class EditTagModal extends Modal<EditTagModalAttrs> {
       10
     );
 
+    items.add('defaultSort', this.defaultSortField(), 5);
+
     items.add(
       'submit',
-      <div className="Form-group">
+      <div className="Form-group Form-controls">
         <Button type="submit" className="Button Button--primary EditTagModal-save" loading={this.loading}>
           {app.translator.trans('flarum-tags.admin.edit_tag.submit_button')}
         </Button>
@@ -156,6 +161,46 @@ export default class EditTagModal extends Modal<EditTagModalAttrs> {
     return items;
   }
 
+  /**
+   * The sorts a discussion list can be ordered by, as the forum offers them.
+   *
+   * Read from the payload rather than listed here, so that a sort added by an
+   * extension can be chosen as a tag's default without that extension knowing
+   * anything about tags.
+   */
+  sortOptions(): Record<string, string> {
+    const sorts = app.data.sortMaps?.discussions ?? {};
+
+    const options: Record<string, string> = {
+      '': extractText(app.translator.trans('flarum-tags.admin.edit_tag.default_sort_none')),
+    };
+
+    Object.keys(sorts).forEach((key) => {
+      options[key] = extractText(app.translator.trans(`core.lib.index_sort.${key}_button`));
+    });
+
+    // A sort saved earlier whose extension has since gone is kept in the list,
+    // so that it is not silently replaced by whatever happens to sit at the top
+    // of the dropdown when the tag is next edited.
+    const saved = this.defaultSort();
+
+    if (saved && !(saved in options)) {
+      options[saved] = extractText(app.translator.trans('flarum-tags.admin.edit_tag.default_sort_unavailable', { sort: saved }));
+    }
+
+    return options;
+  }
+
+  defaultSortField() {
+    return (
+      <div className="Form-group">
+        <label>{app.translator.trans('flarum-tags.admin.edit_tag.default_sort_label')}</label>
+        <div className="helpText">{app.translator.trans('flarum-tags.admin.edit_tag.default_sort_text')}</div>
+        <Select value={this.defaultSort() ?? ''} options={this.sortOptions()} onchange={this.defaultSort} />
+      </div>
+    );
+  }
+
   submitData() {
     return {
       name: this.name(),
@@ -164,7 +209,9 @@ export default class EditTagModal extends Modal<EditTagModalAttrs> {
       color: this.color(),
       icon: this.icon(),
       isHidden: this.isHidden(),
-      primary: this.primary(),
+      isPrimary: this.isPrimary(),
+      // An empty selection means "no preference", which the API stores as null.
+      defaultSort: this.defaultSort() || null,
     };
   }
 
@@ -189,8 +236,6 @@ export default class EditTagModal extends Modal<EditTagModalAttrs> {
         children.forEach((tag) =>
           tag.pushData({
             attributes: { isChild: false },
-            // @deprecated. Temporary hack for type safety, remove before v1.3.
-            relationships: { parent: null as any as [] },
           })
         );
         m.redraw();

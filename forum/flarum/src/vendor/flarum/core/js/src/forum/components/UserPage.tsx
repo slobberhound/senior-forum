@@ -2,7 +2,6 @@ import app from '../../forum/app';
 import Page, { IPageAttrs } from '../../common/components/Page';
 import ItemList from '../../common/utils/ItemList';
 import UserCard from './UserCard';
-import LoadingIndicator from '../../common/components/LoadingIndicator';
 import SelectDropdown from '../../common/components/SelectDropdown';
 import LinkButton from '../../common/components/LinkButton';
 import Separator from '../../common/components/Separator';
@@ -10,6 +9,7 @@ import listItems from '../../common/helpers/listItems';
 import AffixedSidebar from './AffixedSidebar';
 import type User from '../../common/models/User';
 import type Mithril from 'mithril';
+import PageStructure from './PageStructure';
 
 export interface IUserPageAttrs extends IPageAttrs {}
 
@@ -37,28 +37,30 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
    */
   view() {
     return (
-      <div className="UserPage">
-        {this.user
-          ? [
-              <UserCard
-                user={this.user}
-                className="Hero UserHero"
-                editable={this.user.canEdit() || this.user === app.session.user}
-                controlsButtonClassName="Button"
-              />,
-              <div className="container">
-                <div className="sideNavContainer">
-                  <AffixedSidebar>
-                    <nav className="sideNav UserPage-nav">
-                      <ul>{listItems(this.sidebarItems().toArray())}</ul>
-                    </nav>
-                  </AffixedSidebar>
-                  <div className="sideNavOffset UserPage-content">{this.content()}</div>
-                </div>
-              </div>,
-            ]
-          : [<LoadingIndicator display="block" />]}
-      </div>
+      <PageStructure className="UserPage" hero={this.hero.bind(this)} sidebar={this.sidebar.bind(this)} loading={!this.user}>
+        {this.user && this.content()}
+      </PageStructure>
+    );
+  }
+
+  hero() {
+    return (
+      <UserCard
+        user={this.user}
+        className="Hero UserHero"
+        editable={this.user!.canEdit() || this.user === app.session.user}
+        controlsButtonClassName="Button"
+      />
+    );
+  }
+
+  sidebar() {
+    return (
+      <AffixedSidebar>
+        <nav className="sideNav UserPage-nav">
+          <ul>{listItems(this.sidebarItems().toArray())}</ul>
+        </nav>
+      </AffixedSidebar>
     );
   }
 
@@ -80,23 +82,34 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
 
     app.setTitle(user.displayName());
 
+    app.history.push(app.current.get('routeName'), user.displayName());
+
     m.redraw();
   }
 
   /**
    * Given a username, load the user's profile from the store, or make a request
    * if we don't have it yet. Then initialize the profile page with that user.
+   *
+   * Resolves once `this.user` is set so that subclasses can safely chain
+   * dependent work (e.g. fetching related resources keyed off the user id).
    */
-  loadUser(username: string) {
+  loadUser(username: string): Promise<void> {
     const lowercaseUsername = username.toLowerCase();
 
-    // Load the preloaded user object, if any, into the global app store
-    // We don't use the output of the method because it returns raw JSON
-    // instead of the parsed models
-    app.preloadedApiDocument();
+    // On initial render the server preloads the target user as the primary
+    // resource of the API document, so prefer that. It stays correct under
+    // any slug driver (including IdWithDisplayName, where the route slug
+    // does not equal the username).
+    const preloaded = app.preloadedApiDocument<User>();
+
+    if (preloaded && !Array.isArray(preloaded) && preloaded.joinTime()) {
+      this.show(preloaded);
+      return Promise.resolve();
+    }
 
     app.store.all<User>('users').some((user) => {
-      if ((user.username().toLowerCase() === lowercaseUsername || user.id() === username) && user.joinTime()) {
+      if ((user.username().toLowerCase() === lowercaseUsername || user.id() === username || user.slug() === username) && user.joinTime()) {
         this.show(user);
         return true;
       }
@@ -104,9 +117,11 @@ export default class UserPage<CustomAttrs extends IUserPageAttrs = IUserPageAttr
       return false;
     });
 
-    if (!this.user) {
-      app.store.find<User>('users', username, { bySlug: true }).then(this.show.bind(this));
+    if (this.user) {
+      return Promise.resolve();
     }
+
+    return app.store.find<User>('users', username, { bySlug: true }).then(this.show.bind(this));
   }
 
   /**

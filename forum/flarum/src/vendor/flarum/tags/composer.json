@@ -19,7 +19,7 @@
         }
     ],
     "require": {
-        "flarum/core": "^1.8"
+        "flarum/core": "^2.0.0-rc.8"
     },
     "autoload": {
         "psr-4": {
@@ -33,11 +33,15 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "1.x-dev"
+            "dev-main": "2.x-dev"
         },
         "flarum-extension": {
             "title": "Tags",
             "category": "feature",
+            "optional-dependencies": [
+                "flarum/realtime",
+                "flarum/audit"
+            ],
             "icon": {
                 "name": "fas fa-tags",
                 "backgroundColor": "#F28326",
@@ -79,8 +83,9 @@
     },
     "require-dev": {
         "flarum/core": "*@dev",
-        "flarum/testing": "^1.0.0",
-        "flarum/suspend": "*@dev"
+        "flarum/testing": "^2.0.0-rc.8",
+        "flarum/suspend": "^2.0",
+        "flarum/audit": "*"
     },
     "repositories": [
         {

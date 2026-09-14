@@ -6,6 +6,8 @@ import SelectDropdown from '../../common/components/SelectDropdown';
 import getCategorizedExtensions from '../utils/getCategorizedExtensions';
 import ItemList from '../../common/utils/ItemList';
 import Stream from '../../common/utils/Stream';
+import Input from '../../common/components/Input';
+import extractText from '../../common/utils/extractText';
 
 export default class AdminNav extends Component {
   oninit(vnode) {
@@ -110,16 +112,25 @@ export default class AdminNav extends Component {
       50
     );
 
+    if (app.data.settings.show_advanced_settings) {
+      items.add(
+        'advanced',
+        <LinkButton href={app.route('advanced')} icon="fas fa-cog" title={app.translator.trans('core.admin.nav.advanced_title')}>
+          {app.translator.trans('core.admin.nav.advanced_button')}
+        </LinkButton>,
+        40
+      );
+    }
+
     items.add(
       'search',
-      <div className="Search-input">
-        <input
-          className="FormControl SearchBar"
-          bidi={this.query}
-          type="search"
-          placeholder={app.translator.trans('core.admin.nav.search_placeholder')}
-        />
-      </div>,
+      <Input
+        type="search"
+        className="SearchBar"
+        stream={this.query}
+        clearable={true}
+        placeholder={extractText(app.translator.trans('core.admin.nav.search_placeholder'))}
+      />,
       0
     );
 
@@ -145,8 +156,6 @@ export default class AdminNav extends Component {
         const query = this.query().toUpperCase();
         const title = extension.extra['flarum-extension'].title || '';
         const description = extension.description || '';
-        const isAbandoned = extension.abandoned;
-        const hasReplacement = typeof isAbandoned === 'string';
 
         if (!query || title.toUpperCase().includes(query) || description.toUpperCase().includes(query)) {
           items.add(
@@ -158,7 +167,6 @@ export default class AdminNav extends Component {
               title={description}
             >
               {title}
-              {isAbandoned && <span className={`Badge Badge--${hasReplacement ? 'danger' : 'warning'}`}>!</span>}
             </ExtensionLinkButton>,
             categories[category]
           );

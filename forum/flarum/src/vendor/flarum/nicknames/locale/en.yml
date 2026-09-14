@@ -1,5 +1,8 @@
 flarum-nicknames:
   admin:
+    basics:
+      display_name_driver_options:
+        nickname: Nickname
     permissions:
       edit_own_nickname_label: Edit own nickname
     settings:
@@ -8,7 +11,6 @@ flarum-nicknames:
       random_username_label: Randomize Usernames
       random_username_help: This will hide the `username` input on registration, and use a random number instead. It will also make the `nickname` field mandatory. This will only take effect if "Allow setting nicknames on registration" is enabled.
       regex_label: Regular expression for validation
-      regex_help: 'The following characters are always disallowed in nicknames: [ ] ( ) < >'
       set_on_registration_label: Allow setting nicknames on registration
       unique_label: Require unique nicknames
     wrong_driver: You must select "nickname" as the display name driver on the <a><strong>Basics Page</strong></a> for this extension to take effect.
@@ -28,3 +30,12 @@ flarum-nicknames:
   ref:
     change_nickname: Change Nickname
     nickname: Nickname
+
+# Labels for the audit log entries this extension produces, rendered by the (optional)
+# flarum/audit browser. Defined under the flarum-audit namespace so the audit frontend
+# resolves them, but shipped here so they travel with the extension that owns the actions.
+flarum-audit:
+  lib:
+    browser:
+      user:
+        nickname_changed: Changed {username}'s nickname from {old_nickname} to {new_nickname}

@@ -13,17 +13,16 @@ use Flarum\Extension\Console\SyncAbandonedExtensionsCommand;
 use Flarum\Extension\Console\WeeklySchedule;
 use Flarum\Extension\Event\Disabling;
 use Flarum\Foundation\AbstractServiceProvider;
+use Flarum\Settings\SettingsRepositoryInterface;
 use GuzzleHttp\Client;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Queue\Queue;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 class ExtensionServiceProvider extends AbstractServiceProvider
 {
-    /**
-     * {@inheritdoc}
-     */
-    public function register()
+    public function register(): void
     {
         $this->container->singleton(ExtensionManager::class);
         $this->container->alias(ExtensionManager::class, 'flarum.extensions');
@@ -42,8 +41,11 @@ class ExtensionServiceProvider extends AbstractServiceProvider
         // listener on the app rather than in the service provider's boot method
         // below, so that extensions have a chance to register things on the
         // container before the core boots up (and starts resolving services).
-        $this->container['flarum']->booting(function () {
-            $this->container->make('flarum.extensions')->extend($this->container);
+        $this->container['flarum']->booting(function (Container $container) {
+            /** @var ExtensionManager $manager */
+            $manager = $container->make('flarum.extensions');
+
+            $manager->extend($container);
         });
 
         // Register the abandoned-extensions sync command and its weekly schedule here in
@@ -68,11 +70,10 @@ class ExtensionServiceProvider extends AbstractServiceProvider
         });
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    public function boot(Dispatcher $events)
+    public function boot(Dispatcher $events, SettingsRepositoryInterface $settings): void
     {
+        BisectState::setSettings($settings);
+
         $events->listen(
             Disabling::class,
             DefaultLanguagePackGuard::class

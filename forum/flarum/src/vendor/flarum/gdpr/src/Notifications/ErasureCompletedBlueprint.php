@@ -9,13 +9,15 @@
 
 namespace Flarum\Gdpr\Notifications;
 
+use Flarum\Database\AbstractModel;
 use Flarum\Gdpr\Models\ErasureRequest;
+use Flarum\Locale\TranslatorInterface;
+use Flarum\Notification\AlertableInterface;
 use Flarum\Notification\Blueprint\BlueprintInterface;
 use Flarum\Notification\MailableInterface;
 use Flarum\User\User;
-use Symfony\Contracts\Translation\TranslatorInterface;
 
-class ErasureCompletedBlueprint implements BlueprintInterface, MailableInterface
+class ErasureCompletedBlueprint implements BlueprintInterface, MailableInterface, AlertableInterface
 {
     public function __construct(private ErasureRequest $request, private string $username, private string $mode)
     {
@@ -27,7 +29,7 @@ class ErasureCompletedBlueprint implements BlueprintInterface, MailableInterface
         return null;
     }
 
-    public function getSubject(): ErasureRequest
+    public function getSubject(): ?AbstractModel
     {
         return $this->request;
     }
@@ -37,11 +39,11 @@ class ErasureCompletedBlueprint implements BlueprintInterface, MailableInterface
         return $this->mode;
     }
 
-    public function getData(): array
+    public function getData(): mixed
     {
         return [
             'username' => $this->username,
-            'mode'     => $this->mode,
+            'mode' => $this->mode,
         ];
     }
 
@@ -55,9 +57,9 @@ class ErasureCompletedBlueprint implements BlueprintInterface, MailableInterface
         return ErasureRequest::class;
     }
 
-    public function getEmailView(): array
+    public function getEmailViews(): array
     {
-        return ['text' => 'flarum-gdpr::erasure-completed'];
+        return ['text' => 'flarum-gdpr::email.plain.erasure-completed', 'html' => 'flarum-gdpr::email.html.erasure-completed'];
     }
 
     public function getEmailSubject(TranslatorInterface $translator): string

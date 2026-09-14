@@ -1,27 +1,30 @@
+import Form from 'flarum/common/components/Form';
 import app from 'flarum/forum/app';
-import Modal, { IInternalModalAttrs } from 'flarum/common/components/Modal';
+import type { IInternalModalAttrs } from 'flarum/common/components/Modal';
 import Button from 'flarum/common/components/Button';
+import humanTime from 'flarum/common/helpers/humanTime';
 import username from 'flarum/common/helpers/username';
-import fullTime from 'flarum/common/helpers/fullTime';
 import extractText from 'flarum/common/utils/extractText';
 import ItemList from 'flarum/common/utils/ItemList';
 import Stream from 'flarum/common/utils/Stream';
-import dayjs from 'dayjs';
 import type Mithril from 'mithril';
 import ErasureRequest from 'src/common/models/ErasureRequest';
 import UserCard from 'flarum/forum/components/UserCard';
+import FormModal from 'flarum/common/components/FormModal';
 
-interface ProcessErasureRequestModalAttrs extends IInternalModalAttrs {
+export interface IProcessErasureRequestModalAttrs extends IInternalModalAttrs {
   request: ErasureRequest;
 }
 
-export default class ProcessErasureRequestModal extends Modal<ProcessErasureRequestModalAttrs> {
-  comments: Stream<string>;
+export default class ProcessErasureRequestModal<
+  CustomAttrs extends IProcessErasureRequestModalAttrs = IProcessErasureRequestModalAttrs,
+> extends FormModal<CustomAttrs> {
+  comments!: Stream<string>;
   loadingAnonymization: boolean = false;
   loadingDeletion: boolean = false;
   request!: ErasureRequest;
 
-  oninit(vnode: Mithril.Vnode<ProcessErasureRequestModalAttrs>) {
+  oninit(vnode: Mithril.Vnode<CustomAttrs, this>) {
     super.oninit(vnode);
 
     this.request = this.attrs.request;
@@ -40,7 +43,7 @@ export default class ProcessErasureRequestModal extends Modal<ProcessErasureRequ
   content() {
     return (
       <div className="Modal-body">
-        <div className="Form Form--centered">{this.fields().toArray()}</div>
+        <Form className="Form--centered">{this.fields().toArray()}</Form>
       </div>
     );
   }
@@ -53,24 +56,29 @@ export default class ProcessErasureRequestModal extends Modal<ProcessErasureRequ
     items.add(
       'text',
       <div>
-        <UserCard className="UserCard--popover UserCard--gdpr" user={this.request.user()} />
+        <UserCard className="UserCard--popover UserCard--gdpr" controlsButtonClassName="Button" user={this.request.user()} />
         <p className="helpText">{app.translator.trans('flarum-gdpr.forum.process_erasure.text', { name: username(this.request.user()) })}</p>
-      </div>,
-      100
+      </div>
     );
 
-    const confirmedAt = erasureRequest.userConfirmedAt();
+    const createdAt = erasureRequest.createdAt();
+    const userConfirmedAt = erasureRequest.userConfirmedAt();
+
     items.add(
       'timestamps',
-      <ul className="ErasureRequest-timestamps helpText">
-        <li>{app.translator.trans('flarum-gdpr.forum.process_erasure.requested_at', { date: fullTime(erasureRequest.createdAt()!) })}</li>
-        {confirmedAt && <li>{app.translator.trans('flarum-gdpr.forum.process_erasure.confirmed_at', { date: fullTime(confirmedAt) })}</li>}
-        {confirmedAt && (
-          <li>
-            {app.translator.trans('flarum-gdpr.forum.process_erasure.eligible_at', { date: fullTime(dayjs(confirmedAt).add(30, 'day').toDate()) })}
-          </li>
+      <div className="helpText">
+        {createdAt && <p>{app.translator.trans('flarum-gdpr.forum.process_erasure.requested_at', { date: humanTime(createdAt) })}</p>}
+        {userConfirmedAt && (
+          <>
+            <p>{app.translator.trans('flarum-gdpr.forum.process_erasure.confirmed_at', { date: humanTime(userConfirmedAt) })}</p>
+            <p>
+              {app.translator.trans('flarum-gdpr.forum.process_erasure.eligible_at', {
+                date: humanTime(new Date(userConfirmedAt.getTime() + 30 * 24 * 60 * 60 * 1000)),
+              })}
+            </p>
+          </>
         )}
-      </ul>,
+      </div>,
       90
     );
 
@@ -79,8 +87,7 @@ export default class ProcessErasureRequestModal extends Modal<ProcessErasureRequ
         'reason',
         <p className="helpText">
           <code>{erasureRequest.reason()}</code>
-        </p>,
-        80
+        </p>
       );
 
     items.add(
@@ -92,8 +99,7 @@ export default class ProcessErasureRequestModal extends Modal<ProcessErasureRequ
           bidi={this.comments}
           placeholder={extractText(app.translator.trans('flarum-gdpr.forum.process_erasure.comments_label'))}
         ></textarea>
-      </div>,
-      70
+      </div>
     );
 
     if (app.forum.attribute('erasureAnonymizationAllowed')) {
@@ -108,8 +114,7 @@ export default class ProcessErasureRequestModal extends Modal<ProcessErasureRequ
             },
             app.translator.trans('flarum-gdpr.forum.process_erasure.anonymization_button')
           )}
-        </div>,
-        60
+        </div>
       );
     }
 
@@ -125,8 +130,7 @@ export default class ProcessErasureRequestModal extends Modal<ProcessErasureRequ
             },
             app.translator.trans('flarum-gdpr.forum.process_erasure.deletion_button')
           )}
-        </div>,
-        50
+        </div>
       );
     }
 
@@ -136,10 +140,14 @@ export default class ProcessErasureRequestModal extends Modal<ProcessErasureRequ
   process(mode: string) {
     if (
       !confirm(
-        app.translator.trans('flarum-gdpr.forum.process_erasure.confirm', {
-          name: extractText(username(this.request.user())),
-          mode,
-        }) as string
+        app.translator.trans(
+          'flarum-gdpr.forum.process_erasure.confirm',
+          {
+            name: extractText(username(this.request.user())),
+            mode,
+          },
+          true
+        )
       )
     ) {
       return;
@@ -154,7 +162,7 @@ export default class ProcessErasureRequestModal extends Modal<ProcessErasureRequ
     m.redraw();
 
     this.request
-      .save({ processor_comment: this.comments(), meta: { mode } })
+      .save({ processedMode: mode, processorComment: this.comments() })
       .then((erasureRequest) => {
         app.store.remove(erasureRequest);
         this.loadingAnonymization = false;

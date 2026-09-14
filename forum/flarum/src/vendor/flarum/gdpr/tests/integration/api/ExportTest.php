@@ -7,8 +7,9 @@
  * LICENSE file that was distributed with this source code.
  */
 
-namespace Flarum\Gdpr\Tests\integration\api;
+namespace Flarum\Gdpr\tests\integration\api;
 
+use Carbon\Carbon;
 use Flarum\Database\Eloquent\Collection;
 use Flarum\Gdpr\Models\Export;
 use Flarum\Notification\Notification;
@@ -17,6 +18,7 @@ use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
 use Illuminate\Contracts\Filesystem\Factory;
 use Illuminate\Contracts\Filesystem\Filesystem;
+use PHPUnit\Framework\Attributes\Test;
 use PhpZip\ZipFile;
 use Psr\Http\Message\ResponseInterface;
 
@@ -33,7 +35,7 @@ class ExportTest extends TestCase
         $this->setting('forum_title', 'Flarum Test');
 
         $this->prepareDatabase([
-            'users' => [
+            User::class => [
                 $this->normalUser(),
                 ['id' => 3, 'username' => 'moderator', 'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim', 'email' => 'moderator@machine.local', 'is_email_confirmed' => 1],
                 ['id' => 4, 'username' => 'anon', 'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim', 'email' => 'anon@machine.local', 'is_email_confirmed' => 0, 'anonymized' => 1],
@@ -44,7 +46,7 @@ class ExportTest extends TestCase
             'group_permission' => [
                 ['permission' => 'moderateExport', 'group_id' => 4],
             ],
-            'gdpr_exports'  => [],
+            'gdpr_exports' => [],
             'notifications' => [],
         ]);
     }
@@ -61,10 +63,10 @@ class ExportTest extends TestCase
         return $this->send(
             $this->request(
                 'POST',
-                '/api/gdpr/export',
+                '/api/gdpr-exports',
                 [
                     'authenticatedAs' => $actorId,
-                    'json'            => [
+                    'json' => [
                         'data' => [
                             'attributes' => [
                                 'userId' => $userId,
@@ -96,15 +98,13 @@ class ExportTest extends TestCase
         return $this->app()->getContainer()->make(Factory::class)->disk('gdpr-export');
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function guests_cannot_request_export_data()
     {
         $response = $this->send(
             $this->request(
                 'POST',
-                '/api/gdpr/export',
+                '/api/gdpr-exports',
                 [
                     'json' => [
                         'data' => [],
@@ -116,9 +116,7 @@ class ExportTest extends TestCase
         $this->assertEquals(401, $response->getStatusCode());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function users_can_request_export_own_data()
     {
         $response = $this->makeExportRequest();
@@ -131,9 +129,7 @@ class ExportTest extends TestCase
         $this->assertEquals(2, $export->actor_id);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function users_cannot_request_export_other_users_data()
     {
         $response = $this->makeExportRequest(2, 3);
@@ -147,9 +143,7 @@ class ExportTest extends TestCase
         $this->assertNull($export);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function moderators_can_request_export_other_users_data()
     {
         // Perform an activity as the user, so that an access token is generated for them
@@ -179,9 +173,7 @@ class ExportTest extends TestCase
         $this->zip_file_contains_expected_files(3, 2);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function notification_is_created_after_requesting_export_data(int $actorId = 2, int $userId = 2)
     {
         $response = $this->makeExportRequest(2);
@@ -201,9 +193,7 @@ class ExportTest extends TestCase
         }
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function export_is_created_after_requesting_export_data()
     {
         $response = $this->makeExportRequest(2);
@@ -220,9 +210,7 @@ class ExportTest extends TestCase
         $this->assertStringStartsWith("data-export-{$user->username}", $fileName);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function export_file_exists_in_storage()
     {
         $response = $this->makeExportRequest(2);
@@ -233,9 +221,7 @@ class ExportTest extends TestCase
         $this->assertTrue($this->getStorageFilesystem()->exists("export-{$export->id}.zip"), 'Export file does not exist in storage.');
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function authenticated_user_can_retrieve_export_file_via_controller()
     {
         $response = $this->makeExportRequest(2);
@@ -257,9 +243,7 @@ class ExportTest extends TestCase
         $this->assertNotEmpty($data);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function unauthenticated_user_can_retrieve_export_file_via_controller()
     {
         $response = $this->makeExportRequest(2);
@@ -280,9 +264,135 @@ class ExportTest extends TestCase
         $this->assertNotEmpty($data);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
+    public function download_records_audit_metadata()
+    {
+        $response = $this->makeExportRequest(2);
+        $this->assertEquals(201, $response->getStatusCode());
+
+        $export = $this->getExportRecordFor(2);
+        $this->assertNull($export->downloaded_at);
+        $this->assertNull($export->downloaded_ip);
+        $this->assertNull($export->downloaded_user_agent);
+
+        $response = $this->send(
+            $this->request(
+                'GET',
+                '/gdpr/export/'.$export->file,
+                ['authenticatedAs' => 2]
+            )->withHeader('User-Agent', 'TestAgent/1.0')->withAttribute('bypassCsrfToken', true)
+        );
+
+        $this->assertEquals(200, $response->getStatusCode());
+
+        $export->refresh();
+
+        $this->assertNotNull($export->downloaded_at);
+        $this->assertNotNull($export->downloaded_ip);
+        $this->assertEquals('TestAgent/1.0', $export->downloaded_user_agent);
+    }
+
+    #[Test]
+    public function download_is_single_use()
+    {
+        $response = $this->makeExportRequest(2);
+        $this->assertEquals(201, $response->getStatusCode());
+
+        $export = $this->getExportRecordFor(2);
+        $fileName = $export->file;
+
+        $first = $this->send(
+            $this->request(
+                'GET',
+                '/gdpr/export/'.$fileName,
+                ['authenticatedAs' => 2]
+            )->withAttribute('bypassCsrfToken', true)
+        );
+        $this->assertEquals(200, $first->getStatusCode());
+
+        // ZIP still in storage (cron has not run); the row's downloaded_at filter
+        // is what must reject the second request.
+        $this->assertTrue($this->getStorageFilesystem()->exists("export-{$export->id}.zip"));
+
+        $second = $this->send(
+            $this->request(
+                'GET',
+                '/gdpr/export/'.$fileName,
+                ['authenticatedAs' => 2]
+            )->withAttribute('bypassCsrfToken', true)
+        );
+        $this->assertEquals(404, $second->getStatusCode());
+    }
+
+    #[Test]
+    public function expired_export_cannot_be_downloaded_even_if_zip_still_exists()
+    {
+        $response = $this->makeExportRequest(2);
+        $this->assertEquals(201, $response->getStatusCode());
+
+        $export = $this->getExportRecordFor(2);
+
+        // Simulate cron not having run yet — ZIP is on disk but the logical
+        // expiry has passed.
+        $export->destroys_at = Carbon::now()->subMinute();
+        $export->save();
+        $this->assertTrue($this->getStorageFilesystem()->exists("export-{$export->id}.zip"));
+
+        $response = $this->send(
+            $this->request(
+                'GET',
+                '/gdpr/export/'.$export->file,
+                ['authenticatedAs' => 2]
+            )->withAttribute('bypassCsrfToken', true)
+        );
+
+        $this->assertEquals(404, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function download_with_empty_file_token_is_rejected()
+    {
+        // Create a row whose file has been nulled by the cleanup job. A request
+        // with an empty/missing token must not match it.
+        $this->makeExportRequest(2);
+        $export = $this->getExportRecordFor(2);
+        $export->file = null;
+        $export->save();
+
+        $response = $this->send(
+            $this->request(
+                'GET',
+                '/gdpr/export/',
+                ['authenticatedAs' => 2]
+            )->withAttribute('bypassCsrfToken', true)
+        );
+
+        $this->assertNotEquals(200, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function long_user_agent_is_truncated_to_column_length()
+    {
+        $response = $this->makeExportRequest(2);
+        $this->assertEquals(201, $response->getStatusCode());
+
+        $export = $this->getExportRecordFor(2);
+
+        $response = $this->send(
+            $this->request(
+                'GET',
+                '/gdpr/export/'.$export->file,
+                ['authenticatedAs' => 2]
+            )->withHeader('User-Agent', str_repeat('A', 500))->withAttribute('bypassCsrfToken', true)
+        );
+
+        $this->assertEquals(200, $response->getStatusCode());
+
+        $export->refresh();
+        $this->assertEquals(255, mb_strlen($export->downloaded_user_agent));
+    }
+
+    #[Test]
     public function zip_file_contains_expected_files(int $actorId = 2, int $userId = 2)
     {
         $response = $this->makeExportRequest($actorId, $userId);
@@ -323,9 +433,7 @@ class ExportTest extends TestCase
         $zip->close();
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function cannot_export_data_for_already_anonymized_user()
     {
         $response = $this->makeExportRequest(1, 4);

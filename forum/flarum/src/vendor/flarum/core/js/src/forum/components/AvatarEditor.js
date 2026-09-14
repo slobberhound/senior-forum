@@ -1,12 +1,12 @@
 import app from '../../forum/app';
 import Component from '../../common/Component';
-import avatar from '../../common/helpers/avatar';
-import icon from '../../common/helpers/icon';
 import listItems from '../../common/helpers/listItems';
 import ItemList from '../../common/utils/ItemList';
 import classList from '../../common/utils/classList';
 import Button from '../../common/components/Button';
 import LoadingIndicator from '../../common/components/LoadingIndicator';
+import Icon from '../../common/components/Icon';
+import Avatar from '../../common/components/Avatar';
 
 /**
  * The `AvatarEditor` component displays a user's avatar along with a dropdown
@@ -41,10 +41,12 @@ export default class AvatarEditor extends Component {
 
     return (
       <div className={classList(['AvatarEditor', 'Dropdown', this.attrs.className, this.loading && 'loading', this.isDraggedOver && 'dragover'])}>
-        {avatar(user, { loading: 'eager' })}
-        <a
-          className={user.avatarUrl() ? 'Dropdown-toggle' : 'Dropdown-toggle AvatarEditor--noAvatar'}
+        <Avatar user={user} loading="eager" />
+        <button
+          type="button"
+          className={user.hasUploadedAvatar() ? 'Dropdown-toggle' : 'Dropdown-toggle AvatarEditor--noAvatar'}
           title={app.translator.trans('core.forum.user.avatar_upload_tooltip')}
+          ariaLabel={app.translator.trans('core.forum.user.avatar_upload_tooltip')}
           data-toggle="dropdown"
           onclick={this.quickUpload.bind(this)}
           ondragover={this.enableDragover.bind(this)}
@@ -55,12 +57,12 @@ export default class AvatarEditor extends Component {
         >
           {this.loading ? (
             <LoadingIndicator display="unset" size="large" />
-          ) : user.avatarUrl() ? (
-            icon('fas fa-pencil-alt')
+          ) : user.hasUploadedAvatar() ? (
+            <Icon name={'fas fa-pencil-alt'} />
           ) : (
-            icon('fas fa-plus-circle')
+            <Icon name={'fas fa-plus-circle'} />
           )}
-        </a>
+        </button>
         <ul className="Dropdown-menu Menu">{listItems(this.controlItems().toArray())}</ul>
       </div>
     );
@@ -134,7 +136,7 @@ export default class AvatarEditor extends Component {
    * @param {MouseEvent} e
    */
   quickUpload(e) {
-    if (!this.attrs.user.avatarUrl()) {
+    if (!this.attrs.user.hasUploadedAvatar()) {
       e.preventDefault();
       e.stopPropagation();
       this.openPicker();
@@ -149,13 +151,13 @@ export default class AvatarEditor extends Component {
 
     // Create a hidden HTML input element and click on it so the user can select
     // an avatar file. Once they have, we will upload it via the API.
-    const $input = $('<input type="file" accept=".jpg, .jpeg, .png, .bmp, .gif">');
+    const $input = $('<input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/bmp">');
 
     $input
       .appendTo('body')
       .hide()
       .click()
-      .on('input', (e) => {
+      .on('input change', (e) => {
         this.upload($(e.target)[0].files[0]);
       });
   }
@@ -166,7 +168,7 @@ export default class AvatarEditor extends Component {
    * @param {File} file
    */
   upload(file) {
-    if (this.loading) return;
+    if (this.loading || !(file instanceof Blob)) return;
 
     const user = this.attrs.user;
     const data = new FormData();

@@ -1,14 +1,13 @@
 import app from '../../forum/app';
 import Component from '../../common/Component';
 import Button from '../../common/components/Button';
-import LogInModal from './LogInModal';
-import SignUpModal from './SignUpModal';
 import SessionDropdown from './SessionDropdown';
 import SelectDropdown from '../../common/components/SelectDropdown';
 import NotificationsDropdown from './NotificationsDropdown';
 import ItemList from '../../common/utils/ItemList';
 import listItems from '../../common/helpers/listItems';
-import Search from '../components/Search';
+import GlobalSearch from './GlobalSearch';
+import ThemeSwitcher from './ThemeSwitcher';
 
 /**
  * The `HeaderSecondary` component displays secondary header controls, such as
@@ -28,7 +27,11 @@ export default class HeaderSecondary extends Component {
   items() {
     const items = new ItemList();
 
-    items.add('search', <Search state={app.search} />, 30);
+    items.add('search', <GlobalSearch state={app.search.state} />, 30);
+
+    if (app.allowUserColorScheme && app.forum.attribute('showThemeSelector')) {
+      items.add('themeSwitcher', <ThemeSwitcher />, 12);
+    }
 
     if (app.forum.attribute('showLanguageSelector') && Object.keys(app.data.locales).length > 1) {
       const locales = [];
@@ -55,7 +58,9 @@ export default class HeaderSecondary extends Component {
       items.add(
         'locale',
         <SelectDropdown
+          className="LocaleDropdown"
           buttonClassName="Button Button--link"
+          icon="fas fa-globe"
           accessibleToggleLabel={app.translator.trans('core.forum.header.locale_dropdown_accessible_label')}
         >
           {locales}
@@ -71,7 +76,7 @@ export default class HeaderSecondary extends Component {
       if (app.forum.attribute('allowSignUp')) {
         items.add(
           'signUp',
-          <Button className="Button Button--link" onclick={() => app.modal.show(SignUpModal)}>
+          <Button className="Button Button--link" onclick={() => app.modal.show(() => import('./SignUpModal'))}>
             {app.translator.trans('core.forum.header.sign_up_link')}
           </Button>,
           10
@@ -80,7 +85,7 @@ export default class HeaderSecondary extends Component {
 
       items.add(
         'logIn',
-        <Button className="Button Button--link" onclick={() => app.modal.show(LogInModal)}>
+        <Button className="Button Button--link" onclick={() => app.modal.show(() => import('./LogInModal'))}>
           {app.translator.trans('core.forum.header.log_in_link')}
         </Button>,
         0

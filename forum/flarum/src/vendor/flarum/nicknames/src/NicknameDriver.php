@@ -16,7 +16,7 @@ class NicknameDriver implements DriverInterface
 {
     public function displayName(User $user): string
     {
-        $name = $user->nickname ? $user->nickname : $user->username;
+        $name = $user->nickname ?: $user->username;
 
         // Strip characters used in markdown/HTML link syntax to prevent email
         // clients from rendering display names as hyperlinks. This also covers

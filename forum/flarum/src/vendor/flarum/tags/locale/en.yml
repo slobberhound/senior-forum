@@ -10,11 +10,18 @@ flarum-tags:
     # These translations are used in the Basics page.
     basics:
       tags_label: => flarum-tags.ref.tags
+      slug_driver_options:
+        default: Default
+        id_with_slug: ID with slug
 
     # These translations are used in the Edit Tag modal dialog.
     edit_tag:
       color_label: => core.ref.color
       delete_tag_button: Delete Tag
+      default_sort_label: Default Sort
+      default_sort_none: Use the forum default
+      default_sort_text: How this tag's discussions are ordered when someone arrives without choosing a sort themselves.
+      default_sort_unavailable: "{sort} (no longer available)"
       delete_tag_confirmation: "Are you sure you want to delete this tag? The tag's discussions will NOT be deleted."
       description_label: Description
       hide_label: Hide from All Discussions
@@ -108,6 +115,13 @@ flarum-tags:
     # This translation is displayed in place of the name of a tag that's been deleted.
     deleted_tag_text: Deleted
 
+    # These translations are used by gambits. Gambit keys must be in snake_case, no spaces.
+    gambits:
+      discussions:
+        tag:
+          key: tag
+          hint: name of a tag, or comma-separated list of tag names, or "untagged"
+
     # These translations are used in the tag selection modal.
     tag_selection_modal:
       bypass_requirements: Bypass tag requirements
@@ -128,12 +142,15 @@ flarum-tags:
     name: Name
     tags: Tags
 
-  validation:
-    attributes:
-      name: name
-      slug: slug
-      is_hidden: hidden
-      description: description
-      color: color
-      tag_count_primary: => validation.attributes.tag_count_primary
-      tag_count_secondary: => validation.attributes.tag_count_secondary
+# Labels for the audit log entries this extension produces, rendered by the (optional)
+# flarum/audit browser. Defined under the flarum-audit namespace so the audit frontend
+# resolves them, but shipped here so they travel with the extension that owns the actions.
+flarum-audit:
+  lib:
+    browser:
+      discussion:
+        tagged: Updated {discussion} tags from {old_tags} to {new_tags}
+      tag:
+        created: Created tag {tag}
+        updated: Updated tag {tag}
+        deleted: Deleted tag {tag}

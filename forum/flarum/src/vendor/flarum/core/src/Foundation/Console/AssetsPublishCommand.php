@@ -16,52 +16,32 @@ use Flarum\Foundation\Paths;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Filesystem\Cloud;
 use Illuminate\Filesystem\Filesystem;
+use Symfony\Component\Console\Command\Command;
 
 class AssetsPublishCommand extends AbstractCommand
 {
-    /**
-     * @var Container
-     */
-    protected $container;
-
-    /**
-     * @var Paths
-     */
-    protected $paths;
-
-    /**
-     * @param Container $container
-     * @param Paths $paths
-     */
-    public function __construct(Container $container, Paths $paths)
-    {
-        $this->container = $container;
-        $this->paths = $paths;
-
+    public function __construct(
+        protected Container $container,
+        protected Paths $paths
+    ) {
         parent::__construct();
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    protected function configure()
+    protected function configure(): void
     {
         $this
             ->setName('assets:publish')
             ->setDescription('Publish core and extension assets.');
     }
 
-    /**
-     * {@inheritdoc}
-     */
-    protected function fire()
+    protected function fire(): int
     {
         $this->info('Publishing core assets...');
 
         $target = $this->container->make('filesystem')->disk('flarum-assets');
         $local = new Filesystem();
 
-        $pathPrefix = $this->paths->vendor.'/components/font-awesome/webfonts';
+        $pathPrefix = $this->paths->vendor.'/fortawesome/font-awesome/webfonts';
         $assetFiles = $local->allFiles($pathPrefix);
 
         foreach ($assetFiles as $fullPath) {
@@ -82,6 +62,8 @@ class AssetsPublishCommand extends AbstractCommand
                 $extension->copyAssetsTo($target);
             }
         }
+
+        return Command::SUCCESS;
     }
 
     /**
@@ -90,11 +72,8 @@ class AssetsPublishCommand extends AbstractCommand
      * disabled. Both files are kept in their original relative layout
      * (root + ./dist) so the polyfill's currentScript-based wasm loader
      * keeps working.
-     *
-     * @param Cloud $target
-     * @param Filesystem $local
      */
-    private function publishXsltPolyfill(Cloud $target, Filesystem $local)
+    private function publishXsltPolyfill(Cloud $target, Filesystem $local): void
     {
         $sourceDir = XsltPolyfill::findSource();
 

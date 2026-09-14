@@ -11,6 +11,7 @@ namespace Flarum\Gdpr;
 
 use Flarum\User\User;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 
 /**
  * Class DataProcessor.
@@ -23,12 +24,12 @@ final class DataProcessor
      * @var array<string, null|string> Associative array with data type class as key and extension ID as value.
      */
     private static $types = [
-        Data\Forum::class       => null,
-        Data\Assets::class      => null,
-        Data\Posts::class       => null,
-        Data\Tokens::class      => null,
+        Data\Forum::class => null,
+        Data\Assets::class => null,
+        Data\Posts::class => null,
+        Data\Tokens::class => null,
         Data\Discussions::class => null,
-        Data\User::class        => null, // Ought to be last at all times.
+        Data\User::class => null, // Ought to be last at all times.
     ];
 
     /**
@@ -56,7 +57,7 @@ final class DataProcessor
      * @param string      $class       The class name of the data type.
      * @param string|null $extensionId The ID of the extension adding the data type.
      */
-    public static function addType(string $class, ?string $extensionId = null)
+    public static function addType(string $class, ?string $extensionId = null): void
     {
         // Separate the User entry and the rest of the array
         $withoutUser = Arr::except(self::$types, [Data\User::class]);
@@ -71,7 +72,7 @@ final class DataProcessor
      *
      * @param string $class The class name of the data type to remove.
      */
-    public static function removeType(string $class)
+    public static function removeType(string $class): void
     {
         unset(self::$types[$class]);
     }
@@ -81,7 +82,7 @@ final class DataProcessor
      *
      * @param array<string, null|string> $types Associative array with data type class as key and extension ID as value.
      */
-    public static function setTypes(array $types)
+    public static function setTypes(array $types): void
     {
         self::$types = $types;
     }
@@ -92,7 +93,7 @@ final class DataProcessor
      * @param string[]    $columns     List of column names.
      * @param string|null $extensionId The ID of the extension registering the columns.
      */
-    public static function removeUserColumns(array $columns, ?string $extensionId = null)
+    public static function removeUserColumns(array $columns, ?string $extensionId = null): void
     {
         foreach ($columns as $column) {
             self::$removeUserColumns[$column] = $extensionId;
@@ -142,20 +143,19 @@ final class DataProcessor
         $user = new User();
         $connection = $user->getConnection();
         $table = $user->getTable();
-        $prefix = $connection->getTablePrefix();
 
         // Get column listings for the user table
-        $columns = $connection->getSchemaBuilder()->getColumnListing($table);
+        $columns = $connection->getSchemaBuilder()->getColumns($table);
         $columnDetails = [];
 
         foreach ($columns as $column) {
-            $doctrineColumn = $connection->getDoctrineColumn($prefix.$table, $column);
-
-            $columnDetails[$column] = [
-                'type'     => $doctrineColumn->getType()->getName(),
-                'length'   => $doctrineColumn->getLength(),
-                'default'  => $doctrineColumn->getDefault(),
-                'nullable' => !$doctrineColumn->getNotnull(),
+            $columnDetails[$column['name']] = [
+                'type' => $column['type_name'],
+                'length' => str_contains($column['type'], '(')
+                    ? intval(Str::of($column['type'])->afterLast('(')->beforeLast(')')->toString())
+                    : null,
+                'default' => $column['default'],
+                'nullable' => $column['nullable'],
             ];
         }
 
@@ -194,7 +194,7 @@ final class DataProcessor
     public static function addPiiKeysForSerialization(array $keys, ?string $extensionId = null): void
     {
         foreach ($keys as $key) {
-            if (!array_key_exists($key, self::$extraPiiKeysForSerialization)) {
+            if (! array_key_exists($key, self::$extraPiiKeysForSerialization)) {
                 self::$extraPiiKeysForSerialization[$key] = $extensionId;
             }
         }
@@ -213,14 +213,14 @@ final class DataProcessor
 
         foreach (self::$types as $typeClass => $extensionId) {
             foreach ($typeClass::piiFields() as $field) {
-                if (!array_key_exists($field, $result)) {
+                if (! array_key_exists($field, $result)) {
                     $result[$field] = $extensionId;
                 }
             }
         }
 
         foreach (self::$extraPiiKeysForSerialization as $field => $extensionId) {
-            if (!array_key_exists($field, $result)) {
+            if (! array_key_exists($field, $result)) {
                 $result[$field] = $extensionId;
             }
         }
@@ -237,10 +237,14 @@ final class DataProcessor
      */
     public function getPiiKeysForSerialization(): array
     {
+        /** @var string[] $fromTypes */
         $fromTypes = array_merge(
             ...array_map(fn (string $type) => $type::piiFields(), array_keys(self::$types))
         );
 
-        return array_values(array_unique(array_merge($fromTypes, array_keys(self::$extraPiiKeysForSerialization))));
+        /** @var string[] $merged */
+        $merged = array_unique(array_merge($fromTypes, array_keys(self::$extraPiiKeysForSerialization)));
+
+        return array_values($merged);
     }
 }

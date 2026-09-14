@@ -7,16 +7,16 @@
  * LICENSE file that was distributed with this source code.
  */
 
-namespace Flarum\Gdpr\Tests\integration\api;
+namespace Flarum\Gdpr\tests\integration\api;
 
 use Carbon\Carbon;
 use Flarum\Gdpr\Console\ProcessEraseRequests;
 use Flarum\Gdpr\Models\ErasureRequest;
-use Flarum\Settings\SettingsRepositoryInterface;
+use Flarum\Group\Group;
 use Flarum\Testing\integration\RetrievesAuthorizedUsers;
 use Flarum\Testing\integration\TestCase;
 use Flarum\User\User;
-use Illuminate\Contracts\Queue\Queue;
+use PHPUnit\Framework\Attributes\Test;
 
 class ProcessErasureTest extends TestCase
 {
@@ -25,19 +25,20 @@ class ProcessErasureTest extends TestCase
     public function setUp(): void
     {
         parent::setUp();
+
         $this->extension('flarum-gdpr');
 
         $this->setting('mail_driver', 'log');
 
         $this->prepareDatabase([
-            'users' => [
+            User::class => [
                 $this->normalUser(),
                 ['id' => 3, 'username' => 'moderator', 'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim', 'email' => 'moderator@machine.local', 'is_email_confirmed' => 1],
                 ['id' => 4, 'username' => 'user4', 'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim', 'email' => 'user4@machine.local', 'is_email_confirmed' => 1],
                 ['id' => 5, 'username' => 'user5', 'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim', 'email' => 'user5@machine.local', 'is_email_confirmed' => 1, 'joined_at' => Carbon::now(), 'last_seen_at' => Carbon::now(), 'avatar_url' => 'avatar.jpg'],
                 ['id' => 6, 'username' => 'user6', 'password' => '$2y$10$LO59tiT7uggl6Oe23o/O6.utnF6ipngYjvMvaxo1TciKqBttDNKim', 'email' => 'user6@machine.local', 'is_email_confirmed' => 1, 'joined_at' => Carbon::now(), 'last_seen_at' => Carbon::now(), 'avatar_url' => 'avatar.jpg'],
             ],
-            'groups' => [
+            Group::class => [
                 ['id' => 5, 'name_singular' => 'customgroup', 'name_plural' => 'customgroups'],
             ],
             'group_user' => [
@@ -55,9 +56,7 @@ class ProcessErasureTest extends TestCase
         ]);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function unauthorized_users_cannot_see_erasure_requests()
     {
         $response = $this->send(
@@ -69,9 +68,7 @@ class ProcessErasureTest extends TestCase
         $this->assertEquals(403, $response->getStatusCode());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function authorized_users_can_see_confirmed_erasure_requests()
     {
         $response = $this->send(
@@ -88,19 +85,17 @@ class ProcessErasureTest extends TestCase
         $this->assertEquals(ErasureRequest::STATUS_USER_CONFIRMED, $json['data'][0]['attributes']['status']);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function unauthorized_user_cannot_process_erasure_request()
     {
         $response = $this->send(
             $this->request('PATCH', '/api/user-erasure-requests/2', [
                 'authenticatedAs' => 2,
-                'json'            => [
+                'json' => [
                     'data' => [
                         'attributes' => [
                             'processor_comment' => 'I am trying to process this request',
-                            'meta'              => [
+                            'meta' => [
                                 'mode' => ErasureRequest::MODE_DELETION,
                             ],
                         ],
@@ -112,33 +107,27 @@ class ProcessErasureTest extends TestCase
         $this->assertEquals(403, $response->getStatusCode());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function authorized_user_cannot_process_unconfirmed_request()
     {
         $response = $this->send(
             $this->request('PATCH', '/api/user-erasure-requests/1', [
                 'authenticatedAs' => 3,
-                'json'            => [
+                'json' => [
                     'data' => [
                         'attributes' => [
-                            'processor_comment' => 'I am trying to process this request',
-                            'meta'              => [
-                                'mode' => ErasureRequest::MODE_DELETION,
-                            ],
+                            'processorComment' => 'I am trying to process this request',
+                            'processedMode' => ErasureRequest::MODE_DELETION,
                         ],
                     ],
                 ],
             ])
         );
 
-        $this->assertEquals(422, $response->getStatusCode());
+        $this->assertEquals(403, $response->getStatusCode());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function authorized_user_can_process_confirmed_erasure_request_in_deletion_mode()
     {
         $this->setting('flarum-gdpr.allow-deletion', true);
@@ -146,13 +135,11 @@ class ProcessErasureTest extends TestCase
         $response = $this->send(
             $this->request('PATCH', '/api/user-erasure-requests/2', [
                 'authenticatedAs' => 3,
-                'json'            => [
+                'json' => [
                     'data' => [
                         'attributes' => [
-                            'processor_comment' => 'I have processed this request',
-                            'meta'              => [
-                                'mode' => ErasureRequest::MODE_DELETION,
-                            ],
+                            'processorComment' => 'I have processed this request',
+                            'processedMode' => ErasureRequest::MODE_DELETION,
                         ],
                     ],
                 ],
@@ -170,21 +157,17 @@ class ProcessErasureTest extends TestCase
         $this->assertNull(User::find(5));
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function authorized_user_can_process_confirmed_erasure_request_in_anonymization_mode()
     {
         $response = $this->send(
             $this->request('PATCH', '/api/user-erasure-requests/2', [
                 'authenticatedAs' => 3,
-                'json'            => [
+                'json' => [
                     'data' => [
                         'attributes' => [
-                            'processor_comment' => 'I have processed this request',
-                            'meta'              => [
-                                'mode' => ErasureRequest::MODE_ANONYMIZATION,
-                            ],
+                            'processorComment' => 'I have processed this request',
+                            'processedMode' => ErasureRequest::MODE_ANONYMIZATION,
                         ],
                     ],
                 ],
@@ -209,9 +192,7 @@ class ProcessErasureTest extends TestCase
         $this->assertEmpty($user->groups);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function anonymization_with_custom_username_works()
     {
         $this->setting('flarum-gdpr.default-anonymous-username', 'Custom');
@@ -219,13 +200,11 @@ class ProcessErasureTest extends TestCase
         $response = $this->send(
             $this->request('PATCH', '/api/user-erasure-requests/2', [
                 'authenticatedAs' => 3,
-                'json'            => [
+                'json' => [
                     'data' => [
                         'attributes' => [
-                            'processor_comment' => 'I have processed this request',
-                            'meta'              => [
-                                'mode' => ErasureRequest::MODE_ANONYMIZATION,
-                            ],
+                            'processorComment' => 'I have processed this request',
+                            'processedMode' => ErasureRequest::MODE_ANONYMIZATION,
                         ],
                     ],
                 ],
@@ -239,9 +218,7 @@ class ProcessErasureTest extends TestCase
         $this->assertEquals('Custom2', $user->username);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function authorized_user_cannot_process_confirmed_erasure_request_in_anonymization_mode_if_not_allowed()
     {
         $this->setting('flarum-gdpr.allow-anonymization', false);
@@ -249,13 +226,11 @@ class ProcessErasureTest extends TestCase
         $response = $this->send(
             $this->request('PATCH', '/api/user-erasure-requests/2', [
                 'authenticatedAs' => 3,
-                'json'            => [
+                'json' => [
                     'data' => [
                         'attributes' => [
-                            'processor_comment' => 'I have processed this request',
-                            'meta'              => [
-                                'mode' => ErasureRequest::MODE_ANONYMIZATION,
-                            ],
+                            'processorComment' => 'I have processed this request',
+                            'processedMode' => ErasureRequest::MODE_ANONYMIZATION,
                         ],
                     ],
                 ],
@@ -265,9 +240,7 @@ class ProcessErasureTest extends TestCase
         $this->assertEquals(422, $response->getStatusCode());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function authorized_user_cannot_process_confirmed_erasure_request_in_deletion_mode_if_not_allowed()
     {
         $this->setting('flarum-gdpr.allow-deletion', false);
@@ -275,13 +248,11 @@ class ProcessErasureTest extends TestCase
         $response = $this->send(
             $this->request('PATCH', '/api/user-erasure-requests/2', [
                 'authenticatedAs' => 3,
-                'json'            => [
+                'json' => [
                     'data' => [
                         'attributes' => [
-                            'processor_comment' => 'I have processed this request',
-                            'meta'              => [
-                                'mode' => ErasureRequest::MODE_DELETION,
-                            ],
+                            'processorComment' => 'I have processed this request',
+                            'processedMode' => ErasureRequest::MODE_DELETION,
                         ],
                     ],
                 ],
@@ -291,9 +262,7 @@ class ProcessErasureTest extends TestCase
         $this->assertEquals(422, $response->getStatusCode());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function user_is_anonymized_when_nicknames_is_enabled()
     {
         $this->extension('flarum-nicknames');
@@ -308,13 +277,11 @@ class ProcessErasureTest extends TestCase
         $response = $this->send(
             $this->request('PATCH', '/api/user-erasure-requests/2', [
                 'authenticatedAs' => 3,
-                'json'            => [
+                'json' => [
                     'data' => [
                         'attributes' => [
-                            'processor_comment' => 'I have processed this request',
-                            'meta'              => [
-                                'mode' => ErasureRequest::MODE_ANONYMIZATION,
-                            ],
+                            'processorComment' => 'I have processed this request',
+                            'processedMode' => ErasureRequest::MODE_ANONYMIZATION,
                         ],
                     ],
                 ],
@@ -329,9 +296,7 @@ class ProcessErasureTest extends TestCase
         $this->assertNull($user->nickname);
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function cancelled_erasure_requests_are_not_processed()
     {
         $this->setting('flarum-gdpr.allow-deletion', true);
@@ -339,32 +304,24 @@ class ProcessErasureTest extends TestCase
         $response = $this->send(
             $this->request('PATCH', '/api/user-erasure-requests/3', [
                 'authenticatedAs' => 3,
-                'json'            => [
+                'json' => [
                     'data' => [
                         'attributes' => [
-                            'processor_comment' => 'I have processed this request',
-                            'meta'              => [
-                                'mode' => ErasureRequest::MODE_DELETION,
-                            ],
+                            'processorComment' => 'I have processed this request',
+                            'processedMode' => ErasureRequest::MODE_DELETION,
                         ],
                     ],
                 ],
             ])
         );
 
-        $this->assertEquals(422, $response->getStatusCode());
-
-        $data = json_decode($response->getBody()->getContents(), true);
-
-        $this->assertEquals('Erasure request is cancelled.', $data['errors'][0]['detail']);
+        $this->assertEquals(403, $response->getStatusCode());
     }
 
-    /**
-     * @test
-     */
+    #[Test]
     public function scheduled_processing_skips_requests_with_cancelled_at()
     {
-        $this->app();
+        $app = $this->app();
 
         // Control row: confirmed long enough ago to be auto-processed by the scheduler.
         $processableRequest = ErasureRequest::query()->find(2);
@@ -384,14 +341,8 @@ class ProcessErasureTest extends TestCase
         $cancelledConfirmedRequest->cancelled_at = Carbon::now()->subDay();
         $cancelledConfirmedRequest->save();
 
-        // Resolve command dependencies from Flarum's DI container.
-        // We invoke the command directly here
-        $container = $this->app()->getContainer();
-        $command = new ProcessEraseRequests();
-        $command->handle(
-            $container->make(Queue::class),
-            $container->make(SettingsRepositoryInterface::class)
-        );
+        // Invoke the command method through the container so dependencies are injected automatically.
+        $app->getContainer()->call([new ProcessEraseRequests(), 'handle']);
 
         $processableRequest = ErasureRequest::query()->find(2);
         $cancelledConfirmedRequest = ErasureRequest::query()->find(3);
