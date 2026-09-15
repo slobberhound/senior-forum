@@ -26,8 +26,7 @@ services:
       - ./flarum/src:/var/www/flarum
       - /var/www/flarum/vendor   # protects image-built vendor/ from the host bind mount
     depends_on:
-      db:
-        condition: service_healthy
+      - db
     restart: unless-stopped
 
   nginx:
