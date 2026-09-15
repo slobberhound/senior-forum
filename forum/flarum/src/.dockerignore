@@ -1,0 +1,9 @@
+.git
+.gitignore
+vendor
+node_modules
+tests
+*.md
+.env
+storage/logs/*
+storage/cache/*

@@ -16,3 +16,26 @@ In addition, the site will focus on supporting a wide range of accessibility fea
 
 # Project Status
 This project is currently in its design phase.
+
+## Local setup
+
+1. Copy the environment template and fill in local values:
+   cp .env.example .env
+
+2. Build and start everything:
+   docker compose up -d --build
+
+3. First run only — Flarum needs an initial install pass:
+   Visit http://localhost:8080 and follow the installer.
+
+4. If you ever need a clean slate (fresh DB, re-seeded data):
+   docker compose down -v
+   docker compose up -d --build
+
+Notes:
+- Never commit `.env` — only `.env.example`.
+- `vendor/` is intentionally git-ignored; it's rebuilt automatically
+  from `composer.lock` on every image build.
+- File permissions inside the `flarum` container are fixed
+  automatically on every container start via docker-entrypoint.sh —
+  you shouldn't need to run any manual `chown`/`chmod` commands.
