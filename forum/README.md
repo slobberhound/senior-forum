@@ -1,5 +1,7 @@
 # Senior Forum - Local Dev Environment
 This contains the local development environment for the senior fourm, built on Misago. 
+Use Misago_docker to create prod branch
+
 ## Setup & Initialization
 To build the containers, install dependencies, compile the frontend, and initialize the database, run the development initialization script:
 `./dev init
@@ -15,6 +17,7 @@ Once initialized, start the forum by bringing up the Docker containers within th
 
 ## Plugin Development
 To run Django management commands (like database migrations or scaffolding new apps), execute them inside the running misago container:
+
 ### Run database migrations
 `docker compose exec misago python manage.py migrate
 
