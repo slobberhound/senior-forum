@@ -1,0 +1,24 @@
+# Senior Forum - Local Dev Environment
+This contains the local development environment for the senior fourm, built on Misago. 
+## Setup & Initialization
+To build the containers, install dependencies, compile the frontend, and initialize the database, run the development initialization script:
+`./dev init
+
+## Running
+Once initialized, start the forum by bringing up the Docker containers within the Misago folder:
+`docker compose up
+
+- Forum URL: http://127.0.0.1:8000
+- Admin Control Panel: http://127.0.0.1:8000/admincp/
+- Default Admin Username: Admin
+- Default Admin Password: password
+
+## Plugin Development
+To run Django management commands (like database migrations or scaffolding new apps), execute them inside the running misago container:
+### Run database migrations
+`docker compose exec misago python manage.py migrate
+
+### Scaffold a new plugin app
+`docker compose exec misago python manage.py startapp plugin_name
+
+
