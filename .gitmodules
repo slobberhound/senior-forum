@@ -1,0 +1,3 @@
+[submodule "forum/Frontend"]
+	path = forum/Frontend
+	url = https://github.com/rafalp/Misago.git
