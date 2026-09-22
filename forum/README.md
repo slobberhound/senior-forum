@@ -19,6 +19,9 @@ docker compose up
 - Default Admin Username: Admin
 - Default Admin Password: password
 
+## Initializing Custom CSS
+For now, upload (and subsequently activate) the accessibility_changes.css file in the admin control panel, under themes, to view the custom branding created for senior forum. 
+
 ## Plugin Development
 To run Django management commands (like database migrations or scaffolding new apps), execute them inside the running misago container:
 
