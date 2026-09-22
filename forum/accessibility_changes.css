@@ -44,3 +44,11 @@ body {
 .misago-footer .footer-content {
     border-top: 1px solid #000;
 }
+
+.threads-list-item {
+    border: 1px solid #000;
+}
+
+.threads-list {
+    border-bottom: 1px solid #000;  
+}
