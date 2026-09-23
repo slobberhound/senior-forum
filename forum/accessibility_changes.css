@@ -52,3 +52,29 @@ body {
 .threads-list {
     border-bottom: 1px solid #000;  
 }
+
+a[href="/threads/start/"]::before,
+.threads-subcategories-picker > .dropdown-toggle::before,
+.threads-filter-picker > .dropdown-toggle::before {
+  font-family: "Material Icons";
+  font-weight: normal;
+  font-style: normal;
+  font-size: 1.2em;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  vertical-align: middle;
+  margin-right: 0.35em;
+}
+
+a[href="/threads/start/"]::before {
+  content: "edit";
+}
+
+.threads-subcategories-picker > .dropdown-toggle::before {
+  content: "folder";
+}
+
+.threads-filter-picker > .dropdown-toggle::before {
+  content: "filter_list";
+}
