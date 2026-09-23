@@ -1,0 +1,6 @@
+services:
+  misago:
+    volumes:
+      - ${PWD}/custom:/app/custom
+    environment:
+      - DJANGO_SETTINGS_MODULE=custom.local_settings
