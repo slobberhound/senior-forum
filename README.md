@@ -14,5 +14,12 @@ Our project will support a variety of common forum features, such as:
 
 In addition, the site will focus on supporting a wide range of accessibility features for the hearing and vision impaired.
 
-# Project Status
-This project is currently in its design phase.
+# Setup
+
+From /forum:
+
+./Frontend/dev init
+
+docker compose up -d
+
+docker compose exec misago python manage.py set_branding --name "Senior Forum" --favicon
