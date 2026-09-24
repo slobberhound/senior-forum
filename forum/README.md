@@ -29,10 +29,13 @@ To run Django management commands (like database migrations or scaffolding new a
 ```
 docker compose exec misago python manage.py migrate
 ```
+### Load test data into a running instance
+```
+docker compose exec misago python manage.py loaddevfixture
+```
 
 ### Scaffold a new plugin app
 ```
 docker compose exec misago python manage.py startapp plugin_name
 ```
-
 
