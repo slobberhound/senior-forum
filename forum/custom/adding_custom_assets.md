@@ -1,3 +1,7 @@
+## Adding Themes Using the Admin Control Panel
+To apply the accessibility_changes.css file, go to Misago's admin control panel (http://127.0.0.1:8000/admincp/), click on themes,
+add a child theme of default, upload the .css file and the Monet.jpg image, and then activate the theme. 
+This is needed for modifying CSS directly, instead of using python variables as 'set_branding.py' does.
 
 ## Extending Misago (adding new settings/objects)
 
