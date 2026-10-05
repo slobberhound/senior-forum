@@ -64,9 +64,14 @@
 - Use "pip-audit" for dependency requirements
 - Enable GitHub dependabot and secret scanning
 - Make sure no dev settings or dev compose files carry into production
-- use "./appctl" to backup and restore, copy the backups to a private cloud storage that has no public access. 
+
 
 ## Logging
 - Uptime check and alerts for CPU, disk, and budget
 - If we use Sentry, turn off sending personal data
-- For any incidents rotate SECRET_KEY, DB and SMTP credentials, and restore from backup as needed
+- For any incidents rotate SECRET_KEY, DB and SMTP credentials, and restore from backup as unattended-upgrades
+
+## Backups
+- use "./appctl" to backup and restore, copy the backups to a private cloud storage that has no public access. 
+- ./appctl runs automatic daily backups with cron that get deleted after 10 days 
+- Use the VM within google cloud to copy backups to a seperate private bucket in google cloud itself
