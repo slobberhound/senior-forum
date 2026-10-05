@@ -1,0 +1,7 @@
+forum/misago_docker/config/misago.env
+forum/misago_docker/config/vhost.d/
+forum/misago_docker/misago/static/
+forum/misago_docker/misago/media/
+forum/misago_docker/logs/
+forum/misago_docker/backups/
+__pycache__/
