@@ -75,3 +75,9 @@
 - use "./appctl" to backup and restore, copy the backups to a private cloud storage that has no public access. 
 - ./appctl runs automatic daily backups with cron that get deleted after 10 days 
 - Use the VM within google cloud to copy backups to a seperate private bucket in google cloud itself
+
+## Moderation
+- Misago has anti spam mitigations to validate IPs and emails, automatically rejecting certain registrations.
+- Misago supports CAPTCHAs and IP blacklists to combat bots
+- Misago includes a daily post limit option to restrict spam
+- Misago moderation teams can view edit history of a post so a user cannot sneak in bad content after posting 
