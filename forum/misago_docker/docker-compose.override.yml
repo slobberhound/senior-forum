@@ -1,0 +1,10 @@
+services:
+  nginx-proxy:
+    ports:
+      - "8080:80"
+  misago:
+    volumes:
+      - ../plugins:/misago/plugins:z
+  celery-worker:
+    volumes:
+      - ../plugins:/misago/plugins:z
