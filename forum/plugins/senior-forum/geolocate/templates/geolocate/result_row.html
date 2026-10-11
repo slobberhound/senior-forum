@@ -1,0 +1,19 @@
+<li class="list-group-item senior-result">
+  <h4 style="margin: 0 0 4px;"><a href="{{ thread.get_absolute_url }}">{{ thread.title }}</a></h4>
+  <div class="text-muted">
+    {{ thread.category.name }}
+    &middot; started by {{ thread.starter_name }}
+    &middot; {{ thread.replies }} repl{{ thread.replies|pluralize:"y,ies" }}
+    &middot; last post {{ thread.last_post_on|timesince }} ago
+  </div>
+  {% with place=thread.plugin_data.senior_forum %}
+    {% if place %}
+      <a class="senior-result-tag"
+         href="{% url 'senior-results' %}?city={{ place.city|urlencode }}&region={{ place.region|urlencode }}&radius=25"
+         title="Find threads within 25 miles of {{ place.city }}"
+         style="display:inline-block;margin-top:6px;padding:2px 8px;border-radius:10px;background:#e9ecef;font-size:0.85em;text-decoration:none">
+        {{ place.city }}{% if place.region %}, {{ place.region }}{% endif %} &middot; {{ miles }} mi
+      </a>
+    {% endif %}
+  {% endwith %}
+</li>

@@ -1,0 +1,40 @@
+{% extends "misago/base.html" %}
+
+{% block title %}Search by location | {{ block.super }}{% endblock %}
+
+{% block content %}
+<div class="container page-container">
+  <h1>Search threads by location</h1>
+
+  <form method="get" action="{% url 'senior-results' %}" style="margin: 16px 0;">
+    <label for="senior-city">City</label>
+    <input id="senior-city" type="text" name="city" value="{{ city }}" class="form-control" required>
+    <input id="senior-region" type="hidden" name="region" value="{{ region }}">
+
+    <button type="button" id="senior-use-location" class="btn btn-default btn-outline" style="margin: 8px 0;">
+      Use my location
+    </button>
+    <span id="senior-location-status" role="status"></span>
+
+    <label for="senior-radius" style="display: block;">Within</label>
+    <select id="senior-radius" name="radius" class="form-control">
+      {% for r in radius_choices %}
+        <option value="{{ r }}"{% if r == radius %} selected{% endif %}>{{ r }} miles</option>
+      {% endfor %}
+    </select>
+
+    <label for="senior-q" style="display: block; margin-top: 8px;">Keywords (optional)</label>
+    <input id="senior-q" type="text" name="q" value="{{ q }}" class="form-control">
+
+    <label for="senior-category" style="display: block; margin-top: 8px;">Category (optional)</label>
+    <select id="senior-category" name="category" class="form-control">
+      <option value="">All categories</option>
+      {% for c in categories %}
+        <option value="{{ c.id }}"{% if c.id == category_id %} selected{% endif %}>{{ c.name }}</option>
+      {% endfor %}
+    </select>
+
+    <button type="submit" class="btn btn-primary" style="margin-top: 12px;">Search</button>
+  </form>
+</div>
+{% endblock content %}

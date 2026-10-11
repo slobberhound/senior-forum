@@ -1,0 +1,43 @@
+{% extends "misago/base.html" %}
+
+{% block title %}Threads near {{ city }} | {{ block.super }}{% endblock %}
+
+{% block content %}
+<div class="container page-container">
+  <h1>Threads near {{ city }}{% if region %}, {{ region }}{% endif %}</h1>
+  <p>
+    {% if center %}{{ total }} thread{{ total|pluralize }} within {{ radius }} miles{% if q %} matching "{{ q }}"{% endif %}.{% endif %}
+    <a href="{% url 'senior-search' %}?{{ query_string }}">Change search</a>
+  </p>
+
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+
+  {% if candidates %}
+    <p>Which one did you mean?</p>
+    <ul>
+      {% for p in candidates %}
+        <li><a href="{{ p.url }}">{{ p.city }}{% if p.region %}, {{ p.region }}{% endif %}</a></li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if page %}
+    {% if page.object_list %}
+      <ul class="list-group">
+        {% for r in page.object_list %}
+          {% include "geolocate/result_row.html" with thread=r.thread miles=r.miles %}
+        {% endfor %}
+      </ul>
+      {% if page.has_other_pages %}
+        <nav aria-label="Result pages" style="margin: 16px 0;">
+          {% if page.has_previous %}<a href="?{{ query_string }}&page={{ page.previous_page_number }}">&laquo; Previous</a>{% endif %}
+          Page {{ page.number }} of {{ page.paginator.num_pages }}
+          {% if page.has_next %}<a href="?{{ query_string }}&page={{ page.next_page_number }}">Next &raquo;</a>{% endif %}
+        </nav>
+      {% endif %}
+    {% else %}
+      <p>No threads with a location were found in that area.</p>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock content %}
