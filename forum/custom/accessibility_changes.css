@@ -62,7 +62,7 @@ body {
 }
 
 a[href="/threads/start/"]::before,
-.threads-subcategories-picker > .dropdown-toggle::before,
+.threads-category-picker > .dropdown-toggle::before,
 .threads-filter-picker > .dropdown-toggle::before {
   font-family: "Material Icons";
   font-weight: normal;
@@ -79,7 +79,7 @@ a[href="/threads/start/"]::before {
   content: "edit";
 }
 
-.threads-subcategories-picker > .dropdown-toggle::before {
+.threads-category-picker > .dropdown-toggle::before {
   content: "folder";
 }
 
@@ -89,11 +89,15 @@ a[href="/threads/start/"]::before {
 
 
 /* Text formatting boxs in the text editor */
-.markup-editor-toolbar-left { 
-    display: none !important; 
+
+/* Hide ALL individual buttons inside the left toolbar by default */
+.markup-editor-toolbar-left button {
+    display: none !important;
 }
 
-.markup-editor-toolbar-left.is-visible { 
-    display: flex !important; 
+/* Un-hide ONLY the Bold and Italic using their tooltip titles */
+.markup-editor-toolbar-left button[title="Strong"],
+.markup-editor-toolbar-left button[title="Emphasis"] {
+    display: inline-block !important;
 }
 
