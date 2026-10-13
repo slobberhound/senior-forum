@@ -1,0 +1,115 @@
+/* Changes the background color and adds a border to the bottom */
+.navbar {
+  background: #FCE4EC !important;
+  border-bottom: 3px solid #510A22;
+}
+
+/* Changes the font size and color of navbar text */
+#misago-navbar div > a {
+  color: #510A22 !important;
+  font-size: 28px !important;
+}
+
+/* Separates the icons */
+#misago-navbar > div > div.navbar-right {
+  gap: 22px;
+}
+
+/* Changes the font size and color of navbar icons */
+#misago-navbar > div > div.navbar-right > a, #navbar-site-nav-dropdown > button {
+  color: #510A22 !important;
+  font-size: 24px !important;
+}
+
+/* Changes the font size of items in the dropdown menus */
+.navbar .dropdown-menu p {
+  font-size: 16px !important;
+}
+
+/* Ensures the notification option is not unnecessarily altered */
+#navbar-notifications-dropdown > div > div > div.dropdown-footer > a {
+  font-size: inherit !important;
+  color: inherit !important;
+}
+
+/* Adds a border to the user's profile picture */
+#navbar-user-nav-dropdown > a > img {
+  border: 3px solid #510A22;
+}
+
+/* The following adds text and a background to the icons */
+
+/* Search */
+#navbar-search-dropdown > a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#navbar-search-dropdown > a::after {
+  content: "Search";
+  display: block;
+  font-size: 17px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Menu */
+#navbar-site-nav-dropdown > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#navbar-site-nav-dropdown > button::after {
+  content: "Menu";
+  display: block;
+  font-size: 17px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Private Threads */
+#navbar-private-threads {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#navbar-private-threads::after {
+  content: "Private";
+  display: block;
+  font-size: 17px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Alerts (Notifications) */
+#navbar-notifications-dropdown > a{
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#navbar-notifications-dropdown > a::after {
+  content: "Alerts";
+  display: block;
+  font-size: 17px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Profile
+#navbar-user-nav-dropdown > a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#navbar-user-nav-dropdown > a::after {
+  content: "Profile";
+  display: block;
+  font-size: 17px;
+  line-height: 1.2;
+  white-space: nowrap;
+}*/
