@@ -130,6 +130,14 @@
     return loc.region ? `${loc.city}, ${loc.region}` : loc.city;
   }
 
+  // Where a location tag leads: threads within 25 miles of that place.
+  function tagUrl(loc) {
+    return (
+      "/senior/search/results/?" +
+      new URLSearchParams({ city: loc.city, region: loc.region || "", radius: "25" })
+    );
+  }
+
   // ---------------------------------------------------------------
   // Thread page widget
   // ---------------------------------------------------------------
@@ -150,8 +158,10 @@
     wrap.textContent = "";
 
     if (currentLocation) {
-      const tag = document.createElement("span");
+      const tag = document.createElement("a");
       tag.textContent = "Location: " + formatLocation(currentLocation);
+      tag.href = tagUrl(currentLocation);
+      tag.title = "Find threads within 25 miles of " + formatLocation(currentLocation);
       tag.style.marginRight = "12px";
       tag.style.fontWeight = "bold";
       wrap.appendChild(tag);
@@ -267,20 +277,24 @@
       if (tag) tag.remove();
       return;
     }
-    const text = formatLocation(loc);
     if (!tag) {
-      tag = document.createElement("span");
+      tag = document.createElement("a");
       tag.className = "senior-location-tag";
       tag.style.cssText =
         "margin-left:8px;padding:2px 8px;border-radius:10px;background:#e9ecef;" +
-        "font-size:0.85em;white-space:nowrap";
+        "font-size:0.85em;white-space:nowrap;text-decoration:none";
       link.insertAdjacentElement("afterend", tag);
     }
+    const text = formatLocation(loc);
     if (tag.textContent !== text) tag.textContent = text;
+    tag.title = "Find threads within 25 miles of " + text;
+    const href = tagUrl(loc);
+    if (tag.getAttribute("href") !== href) tag.setAttribute("href", href);
   }
 
   SeniorUI.onElement(LIST_LINK_SELECTOR, (link) => {
     if (threadIdFromUrl()) return; // on a thread page the header widget shows the location
+    if (window.location.pathname.startsWith("/senior/")) return; // our own pages show their own tags
     const match = THREAD_PATH.exec(link.pathname);
     if (!match) return; // skips "last post" links like /t/slug/2/last/
     const id = match[1];
@@ -291,6 +305,35 @@
       pendingIds.add(id);
       scheduleFlush();
     }
+  });
+
+  // ---------------------------------------------------------------
+  // Search page: fill the city from the browser's location
+  // ---------------------------------------------------------------
+  SeniorUI.onElement("#senior-use-location", (button) => {
+    if (button.dataset.bound) return;
+    button.dataset.bound = "1";
+
+    const input = document.getElementById("senior-city");
+    const region = document.getElementById("senior-region");
+    const status = document.getElementById("senior-location-status");
+    // Typing a different city means the remembered region no longer applies.
+    input.addEventListener("input", () => (region.value = ""));
+
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      status.textContent = "Waiting for your browser's permission...";
+      const place = await locateUser(status);
+      button.disabled = false;
+      if (!place) {
+        status.textContent = "We couldn't get your location. Please type a city.";
+        return;
+      }
+      input.value = place.city;
+      region.value = place.region;
+      status.textContent = "Searching...";
+      input.form.submit();
+    });
   });
 
   // ---------------------------------------------------------------

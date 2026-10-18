@@ -15,7 +15,7 @@ from misago.icons.admin.forms import (
 )
 from misago.core.validators import validate_image_square
 
-ASSETS_DIR = Path(__file__).resolve().parent.parent.parent.parent / "assets"
+ASSETS_DIR = Path(__file__).resolve().parent.parent.parent / "assets"
 
 DEFAULT_LOGO = "logo.png"
 DEFAULT_LOGO_SMALL = "logo_small.png"
