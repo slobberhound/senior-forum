@@ -111,6 +111,8 @@
     </script>
 
     {% if thread.plugin_data.senior_forum %}{{ thread.plugin_data.senior_forum|json_script:"senior-thread-location" }}{% endif %}
-    {% load static %}<script src="{% static "senior/site.js" %}" defer></script>
+    {% load static %}
+    <script src="{% static 'senior/site.js' %}" defer></script>
+    <script src="{% static 'senior/voice_to_text.js' %}" defer></script>
   </body>
 </html>

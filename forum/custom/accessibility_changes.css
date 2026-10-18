@@ -87,8 +87,9 @@ a[href="/threads/start/"]::before {
   content: "filter_list";
 }
 
-
-/* Text formatting boxs in the text editor */
+/*******************************************
+	Text formatting boxs in the text editor
+********************************************/
 
 /* Hide ALL individual buttons inside the left toolbar by default */
 .markup-editor-toolbar-left button {
@@ -97,7 +98,7 @@ a[href="/threads/start/"]::before {
 
 /* Un-hide ONLY the Bold and Italic using their tooltip titles */
 .markup-editor-toolbar-left button[title="Strong"],
-.markup-editor-toolbar-left button[title="Emphasis"] {
+.markup-editor-toolbar-left button[title="Emphasis"],
+.markup-editor-toolbar-left button.microphone-button {
     display: inline-block !important;
 }
-
