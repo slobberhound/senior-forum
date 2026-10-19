@@ -57,7 +57,7 @@ jobs:
         run: python manage.py collectstatic --noinput
       - name: Check migrations are committed
         run: python manage.py makemigrations --check --dry-run geolocate
-            - name: Run plugin tests
+      - name: Run plugin tests
         run: >
           python -m pytest ../../plugins --ds=misagodocker.settings -v
           --cov=../../plugins --cov-report=
