@@ -1,0 +1,44 @@
+
+name: Deploy Senior Forum
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy to Compute Engine
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_PRIVATE_KEY }}
+          script: |
+            set -e
+
+            REPO="/home/joshuacarrick21/senior-forum"
+
+            echo "Updating main branch..."
+            sudo -u joshuacarrick21 git -C "$REPO" pull --ff-only origin main
+
+            echo "Updating Git submodules..."
+            sudo -u joshuacarrick21 git -C "$REPO" submodule update --init --recursive
+
+            cd "$REPO/forum/misago_docker"
+
+            echo "Building application services..."
+            docker compose build misago celery-worker
+
+            echo "Restarting application services..."
+            docker compose up -d --no-deps misago celery-worker
+
+            echo "Checking deployment..."
+            docker compose ps
