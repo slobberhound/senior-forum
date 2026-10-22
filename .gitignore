@@ -5,3 +5,9 @@ forum/misago_docker/misago/media/
 forum/misago_docker/logs/
 forum/misago_docker/backups/
 __pycache__/
+
+# Local environment files; keep credentials out of Git
+/forum/.env
+/forum/.env.*
+!/forum/.env.example
+!/forum/.env.sample
