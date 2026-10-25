@@ -18,23 +18,23 @@ body {
 .btn-primary:focus, .btn-primary:hover {
     background: #fff;
     border: 1px solid #000;
-    color: #3b82f6;
+    color: #1d4ed8;
 }
 
 .btn-default:focus, .btn-default:hover {
     background: #fff;
-    border: 1px solid #fff;
-    color: #3b82f6;
+    border: 1px solid #1d4ed8;
+    color: #1d4ed8;
 }
 
 .btn-default {
-  background: #3b82f6;
-  border: 1px solid #3b82f6;
+  background: #1d4ed8;
+  border: 1px solid #1d4ed8;
   color: #fff;
 }
 
 .btn-muted {
-  border-color: #3b82f6;
+  border-color: #1d4ed8;
 }
 
 .post-feed {
@@ -45,8 +45,7 @@ body {
 }
 
 .breadcrumbs-item a .breadcrumbs-item-name {
-    border: 1px solid #6B4C5D;
-    color: #fff;
+    color: #000;
 }
 
 .misago-footer .footer-content {
@@ -101,4 +100,43 @@ a[href="/threads/start/"]::before {
 .markup-editor-toolbar-left button[title="Emphasis"],
 .markup-editor-toolbar-left button.microphone-button {
     display: inline-block !important;
+}
+
+/* Contrast: muted text and placeholders (default gray is too faint on the green page) */
+.text-muted, .help-block {
+  color: #4a4a4a !important;
+}
+::placeholder {
+  color: #595959;
+  opacity: 1;
+}
+
+/* Click targets: about 44px minimum */
+.btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 10px 16px;
+}
+.dropdown-menu > li > a {
+  min-height: 44px;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+.pagination > li > a, .pagination > li > span {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 10px 14px;
+}
+.breadcrumbs-item a {
+  display: inline-block;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+/* Focus outline: visible for keyboard users */
+a:focus-visible, button:focus-visible, input:focus-visible,
+select:focus-visible, textarea:focus-visible,
+[tabindex]:focus-visible, .btn:focus-visible {
+  outline: 3px solid #1d4ed8 !important;
+  outline-offset: 2px !important;
 }
