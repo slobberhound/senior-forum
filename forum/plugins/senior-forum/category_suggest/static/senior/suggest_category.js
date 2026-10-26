@@ -1,4 +1,3 @@
-
 (function () {
   "use strict";
 
@@ -43,8 +42,8 @@
   const FORM_ROOT = "#posting-mount";
   const PREVIEW_BUTTON_TEXT = /preview/i;                      // the existing button we sit next to
   const BODY_SELECTOR = "textarea.markup-editor-textarea";     // confirmed by the voice-to-text script
-  const TITLE_SELECTOR = 'input[name="title"], input[placeholder*="title" i]';  // PLACEHOLDER
-  const CATEGORY_SELECT_SELECTOR = "select";                   // PLACEHOLDER (a native <select> is assumed)
+  const TITLE_SELECTOR = ".posting-dialog-thread-title input";
+  const CATEGORY_SELECT_SELECTOR = ".posting-dialog-category-select select";
 
   const MIN_CHARS = 20;       // the server enforces the same minimum
   const TIMEOUT_MS = 12000;
@@ -88,16 +87,48 @@
   const norm = (s) =>
     String(s || "").replace(/[^\p{L}\p{N}]+/gu, " ").trim().toLowerCase();
 
+  // Misago indents subcategories ("- Name", non-breaking spaces): remove that before using the name
+  const cleanName = (text) =>
+    String(text || "").replace(/^[\s\u00a0\-\u2013\u2014\u00b7\u2022]+/, "").trim();
+
   const findTitleField = () => document.querySelector(`${FORM_ROOT} ${TITLE_SELECTOR}`);
   const findBodyField = () => document.querySelector(`${FORM_ROOT} ${BODY_SELECTOR}`);
 
-  function findCategoryOption(suggestion) {
+  // The category chooser: the <select> with the most real (non-empty, enabled) options
+  function findCategorySelect() {
+    let best = null;
+    let bestCount = 1; // a real chooser has at least two selectable options
     for (const select of document.querySelectorAll(`${FORM_ROOT} ${CATEGORY_SELECT_SELECTOR}`)) {
+      const count = [...select.options].filter((o) => o.value && !o.disabled).length;
+      if (count > bestCount) {
+        best = select;
+        bestCount = count;
+      }
+    }
+    return best;
+  }
+
+  // The real list: whatever the form itself currently offers as categories
+  function readCategoriesFromPage() {
+    const select = findCategorySelect();
+    if (!select) return null; // custom dropdown: the server uses its own list
+    return [...select.options]
+      .filter((o) => o.value && !o.disabled)
+      .map((o) => ({ id: o.value, name: cleanName(o.textContent) }))
+      .filter((c) => c.name);
+  }
+
+  // Finds the option for a suggestion: by value (the category id) first, then by name
+  function findCategoryOption(suggestion) {
+    const primary = findCategorySelect();
+    const others = [...document.querySelectorAll(`${FORM_ROOT} ${CATEGORY_SELECT_SELECTOR}`)].filter(
+      (s) => s !== primary
+    );
+    for (const select of [...(primary ? [primary] : []), ...others]) {
       const options = [...select.options];
-      // Prefer the visible name; fall back to the id as the option value
       const option =
-        options.find((o) => norm(o.textContent) === norm(suggestion.name)) ||
-        options.find((o) => o.value === String(suggestion.id));
+        options.find((o) => o.value === String(suggestion.id)) ||
+        options.find((o) => norm(cleanName(o.textContent)) === norm(suggestion.name));
       if (option) return { select, option };
     }
     return null;
@@ -117,6 +148,7 @@
       return;
     }
 
+    const categories = readCategoriesFromPage();
     const ticket = ++state.ticket;
     setState("loading");
 
@@ -125,11 +157,24 @@
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken() },
-        body: JSON.stringify({ title, body }),
+        body: JSON.stringify({ title, body, categories }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       const data = await response.json().catch(() => ({}));
       if (ticket !== state.ticket) return; // the form was closed, or a newer request started
+
+      // Only present in debug mode, and only for superusers
+      if (data && data.debug) {
+        console.groupCollapsed("[senior] category suggestion debug");
+        console.log("categories read from the page:", categories);
+        console.log("SYSTEM prompt:\n" + data.debug.system_prompt);
+        console.log("USER message:\n" + data.debug.user_message);
+        console.log("RAW model output:", data.debug.raw_output);
+        console.log("reason:", data.debug.reason);
+        console.log("decision:", data.debug.decision, "| ms:", data.debug.elapsed_ms);
+        console.log("everything:", data.debug);
+        console.groupEnd();
+      }
 
       const found = data && data.suggestion;
       if (response.ok && found && typeof found.name === "string" && found.name) {
