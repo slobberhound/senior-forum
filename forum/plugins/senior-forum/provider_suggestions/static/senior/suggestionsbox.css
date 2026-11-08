@@ -1,0 +1,133 @@
+/* Resource Helper box - Matched exact thread font size */
+.resource-helper { 
+    background: #E6EEFA; 
+    color: #000000; 
+    border: 2px solid #1d4ed8; 
+    border-radius: 10px; 
+    padding: 1.25rem 1.5rem; 
+    margin: 1.75rem 0; 
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    font-size: 15px; /* Matches Misago's standard post body font size */
+    line-height: 1.6; 
+}
+
+.resource-helper p,
+.resource-helper span,
+.resource-helper li,
+.resource-helper div {
+    font-size: 15px;
+}
+
+.resource-helper h3, .resource-helper h4 { 
+    margin: 0 0 .5rem; 
+    color: #000000; 
+    font-size: 17px; /* Slightly larger for headers, matching post headers */
+}
+
+.resource-helper .rh-title { 
+    font-size: 17px; 
+    font-weight: 700;
+}
+
+.resource-helper .rh-name { 
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.resource-helper .rh-sample { 
+    background: #D4E5CD; 
+    color: #000000; 
+    padding: .4rem .6rem; 
+    border-radius: 6px; 
+    font-weight: 700; 
+    border: 1px solid #000000;
+}
+
+.resource-helper .rh-list { 
+    list-style: none; 
+    margin: 0; 
+    padding: 0; 
+}
+
+.resource-helper .rh-item { 
+    padding: .75rem 0; 
+    border-top: 1px solid rgba(29, 78, 216, 0.25); 
+}
+
+.resource-helper a { 
+    color: #1d4ed8; 
+    text-decoration: underline; 
+}
+
+.resource-helper .rh-tel { 
+    display: inline-block; 
+    min-height: 44px; 
+    line-height: 44px; 
+}
+
+.resource-helper .rh-badge { 
+    background: #D4E5CD; 
+    color: #000000; 
+    font-weight: 700; 
+    padding: .15rem .5rem; 
+    border-radius: 6px; 
+    border: 1px solid #000000;
+}
+
+.resource-helper .rh-unverified { 
+    font-weight: 700; 
+    color: #78350F; 
+}
+
+.resource-helper .rh-actions { 
+    display: flex; 
+    flex-wrap: wrap; 
+    align-items: center; 
+    gap: .75rem; 
+    border-top: 1px solid rgba(29, 78, 216, 0.25); 
+    padding-top: .75rem; 
+}
+
+.resource-helper .rh-btn { 
+    min-height: 44px; 
+    min-width: 44px; 
+    padding: 10px 16px; 
+    font-size: 15px; 
+    font-weight: 700;
+    background: #1d4ed8; 
+    color: #ffffff; 
+    border: 1px solid #1d4ed8; 
+    border-radius: 8px; 
+    cursor: pointer; 
+}
+
+.resource-helper .rh-btn:hover,
+.resource-helper .rh-btn:focus {
+    background: #ffffff;
+    color: #1d4ed8;
+    border: 1px solid #1d4ed8;
+}
+
+.resource-helper .rh-btn[aria-pressed="true"] { 
+    background: #ffffff; 
+    color: #1d4ed8; 
+    border: 1px solid #1d4ed8;
+}
+
+.resource-helper .rh-link { 
+    min-height: 44px; 
+    padding: 0 .5rem; 
+    font-size: 15px; 
+    background: none; 
+    border: 0;
+    color: #1d4ed8; 
+    text-decoration: underline; 
+    cursor: pointer; 
+}
+
+.resource-helper button:focus-visible, 
+.resource-helper a:focus-visible, 
+.resource-helper .rh-title:focus-visible { 
+    outline: 3px solid #1d4ed8 !important; 
+    outline-offset: 2px !important; 
+}
