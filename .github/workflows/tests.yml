@@ -73,11 +73,33 @@ jobs:
         run: python manage.py collectstatic --noinput
       - name: Run database migrations
         run: python manage.py migrate --noinput
-      - name: Run geolocate tests
+      - name: Run plugin tests
         run: |
-          python -m pytest ../../plugins/senior-forum/geolocate/tests --ds=misagodocker.settings --cov=../../plugins/senior-forum/geolocate -v
+          python -m pytest ../../plugins/senior-forum --ds=misagodocker.settings --cov=../../plugins/senior-forum -v
       - name: Coverage report
         if: always()
         run: |
-          python -m coverage report --omit="*/tests/*,*/migrations/*" --skip-empty --show-missing > coverage.txt || true
-          { echo '### Plugin test coverage'; echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo '### Plugin Test Coverage Breakdown'
+            echo ''
+            
+            # Automatically find and loop through every plugin folder
+            for plugin_dir in ../../plugins/senior-forum/*/; do
+              if [ -d "$plugin_dir" ]; then
+                plugin_name=$(basename "$plugin_dir")
+                
+                # Print a clean header for each discovered plugin
+                echo "#### Plugin: $plugin_name"
+                echo '```'
+                python -m coverage report --include="*/$plugin_name/*" --omit="*/tests/*,*/migrations/*" --skip-empty --show-missing || true
+                echo '```'
+                echo ''
+              fi
+            done
+            
+            # Print the combined total at the bottom
+            echo '#### Overall Total'
+            echo '```'
+            python -m coverage report --omit="*/tests/*,*/migrations/*" --skip-empty --show-missing || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
