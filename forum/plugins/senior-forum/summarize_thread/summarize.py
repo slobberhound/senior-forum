@@ -11,6 +11,7 @@ DEBUG = os.environ.get("LLM_DEBUG", "").lower() in ("1", "true", "yes")   # dev 
 TIMEOUT = 8
 NONE = "none"
 
+# Prompt:
 SYSTEM = (
     "Role: You are a summarization assistant for Senior Forum, a social platform for caregivers of senior citizens.\n\n"
     

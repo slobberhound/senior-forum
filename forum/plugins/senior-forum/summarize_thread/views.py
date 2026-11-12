@@ -1,3 +1,4 @@
+
 import hashlib
 import json
 import logging
@@ -8,9 +9,14 @@ from django.http import JsonResponse
 from django.utils.html import strip_tags
 from django.views.decorators.http import require_POST
 
+from misago.acl.objectacl import add_acl_to_obj
+from misago.categories import THREADS_ROOT_NAME
+from misago.threads.models import Thread
+from misago.threads.permissions import allow_see_thread, exclude_invisible_posts
+from misago.threads.threadtypes import trees_map
+
 from . import summarize
 
-logger = logging.getLogger(__name__)
 
 HOURLY_LIMIT = 20
 MAX_POSTS = 50
@@ -23,123 +29,177 @@ def _error(message, status):
     return JsonResponse({"detail": message}, status=status)
 
 
-def _allow_request(user_id):
-    """At most HOURLY_LIMIT summaries per user per hour (a cost and abuse guard)."""
-    key = f"senior:summarize:rate:{user_id}"
-    if cache.add(key, 1, 3600):
-        return True
-    try:
-        return cache.incr(key) <= HOURLY_LIMIT
-    except ValueError:  # the counter expired between the two calls
-        cache.set(key, 1, 3600)
-        return True
-
-
+# ---------------------------------------------------------------------------
+# Retrieve and prepare thread content
+# ---------------------------------------------------------------------------
 def _server_posts(request, thread_id):
-    """Retrieve the thread and its posts, checking the user's permission to view it.
+    """Retrieve a thread's posts after checking the user's permission to view it."""
 
-    VERIFY the thread retrieval, post retrieval, and permission APIs for your
-    installed Misago version.
+    # Find the requested thread
+    thread = Thread.objects.select_related("category", "starter").filter(
+        pk=thread_id,
+        category__tree_id=trees_map.get_tree_id_for_root(THREADS_ROOT_NAME),
+    ).first()
 
-    Return a list of dictionaries containing:
-    author, title, body, and optionally helpful.
-    """
-    raise NotImplementedError("Misago thread retrieval has not been implemented.")
+    if thread is None:
+        return None
+
+    # Add permission information to the thread and its category
+    add_acl_to_obj(request.user_acl, thread.category)
+    add_acl_to_obj(request.user_acl, thread)
+
+    # Check whether the user can view the thread
+    allow_see_thread(request.user_acl, thread)
+
+    # Retrieve the thread's posts in chronological order
+    posts = thread.post_set.select_related("poster").filter(
+        is_event=False
+    ).order_by("id")
+
+    # Exclude posts the user is not allowed to see
+    posts = exclude_invisible_posts(
+        request.user_acl,
+        thread.category,
+        posts,
+    )
+
+    # Limit the number of posts retrieved
+    posts = posts[:MAX_POSTS]
+
+    results = []
+
+    for post in posts:
+        results.append(
+            {
+                "author": post.poster_name,
+                "title": thread.title if post.pk == thread.first_post_id else "",
+                "body": post.original,
+                "helpful": post.pk == thread.best_answer_id,
+            }
+        )
+
+    return results
 
 
 def _clean_posts(posts):
-    """Clean and limit post content before sending it to the LLM."""
+    """Clean and limit thread content before sending it to the LLM."""
+
     cleaned = []
 
-    for post in posts[:MAX_POSTS]:
+    for post in posts:
+        body = strip_tags(post.get("body") or "").strip()[:MAX_BODY]
+        if not body:
+            continue
+
         cleaned.append(
             {
-                "author": str(post.get("author", "Unknown"))[:100],
-                "title": strip_tags(post.get("title", "") or "")[:MAX_TITLE],
-                "body": strip_tags(post.get("body", "") or "")[:MAX_BODY],
-                "helpful": bool(post.get("helpful", False)),
+                "author": str(post.get("author") or "Unknown")[:100],
+                "title": str(post.get("title") or "")[:MAX_TITLE],
+                "body": body,
+                "helpful": bool(post.get("helpful")),
             }
         )
 
     return cleaned
 
 
-def _debug_print(label, payload):
-    """Dev only (LLM_DEBUG=1): shows in docker compose logs. Contains post text."""
-    if summarize.DEBUG:
-        print(
-            f"[senior:summarize] {label}: {json.dumps(payload, indent=2, default=str)}",
-            file=sys.stderr,
-            flush=True,
-        )
+# ---------------------------------------------------------------------------
+# Rate limiting and caching
+# ---------------------------------------------------------------------------
+def _allow_request(user_id):
+    """Limit each user to a maximum number of summaries per hour."""
+
+    key = f"senior_forum:summary:rate:{user_id}"
+    count = cache.get(key, 0)
+
+    if count >= HOURLY_LIMIT:
+        return False
+
+    cache.set(key, count + 1, 3600)
+    return True
 
 
-def _respond(request, summary, debug=None):
-    body = {"enabled": True, "summary": summary}
+def _cache_key(thread_id, posts):
+    """Generate a cache key based on the thread content."""
 
-    # Details go to the browser only in debug mode, and only for superusers
-    if debug is not None and summarize.DEBUG and request.user.is_superuser:
-        body["debug"] = debug
+    content = json.dumps(posts, sort_keys=True, ensure_ascii=False)
+    digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
 
-    return JsonResponse(body)
+    return f"senior_forum:summary:{thread_id}:{digest}"
 
 
+# ---------------------------------------------------------------------------
+# LLM response and debugging
+# ---------------------------------------------------------------------------
+def _debug_print(label, value):
+    if not summarize.DEBUG:
+        return
+
+    print(f"\n--- {label} ---", file=sys.stderr)
+    print(value, file=sys.stderr)
+    print("--- END ---\n", file=sys.stderr)
+
+
+def _respond(summary, cached=False):
+    response = JsonResponse(
+        {
+            "summary": summary,
+            "cached": cached,
+        }
+    )
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+# ---------------------------------------------------------------------------
+# Generate a thread summary
+# ---------------------------------------------------------------------------
 @require_POST
 def summarize_thread(request, thread_id):
-    if not request.user.is_authenticated:
-        return _error("Sign in to summarize threads.", 403)
+    user = request.user
+
+    if not user.is_authenticated:
+        return _error("Sign in to summarize a thread.", 403)
 
     if not summarize.enabled():
-        return JsonResponse({"enabled": False, "summary": None})
+        return _error("Thread summaries are currently unavailable.", 503)
 
-    try:
-        posts = _server_posts(request, thread_id)
-    except NotImplementedError:
-        return _error("Thread retrieval has not been configured yet.", 501)
+    posts = _server_posts(request, thread_id)
 
-    if posts is None:
+    if not posts:
         return _error("That thread could not be found or accessed.", 404)
 
     posts = _clean_posts(posts)
 
-    if not posts or not posts[0]["body"]:
-        return _error("There isn't enough thread content to summarize.", 400)
+    if not posts:
+        return _error("This thread does not contain enough text to summarize.", 400)
 
-    if not _allow_request(request.user.pk):
-        return _error("That's a lot of summaries. Please try again later.", 429)
+    if not _allow_request(user.id):
+        return _error("You have reached the summary limit. Try again later.", 429)
 
-    # The cache key is a hash, so no post text is stored in readable form.
-    # Debug mode skips the cache.
-    digest = hashlib.sha256(
-        json.dumps([thread_id, posts], sort_keys=True).encode()
-    ).hexdigest()
+    key = _cache_key(thread_id, posts)
+    cached_summary = cache.get(key)
 
-    cache_key = f"senior:summarize:{digest}"
-    summary = None if summarize.DEBUG else cache.get(cache_key)
-    debug = {}
+    if cached_summary:
+        return _respond(cached_summary, cached=True)
 
-    if summary is None:
-        try:
-            summary, debug = summarize.summarize(posts)
-        except summarize.SummaryError as exc:
-            debug = exc.debug
-            cause = exc.__cause__
-            status = getattr(
-                getattr(cause, "response", None),
-                "status_code",
-                "n/a",
-            )
+    try:
+        summary, debug = summarize.summarize(posts)
 
-            # Log the reason only, never the post or provider's reply
-            logger.warning(
-                "thread summarization failed: %s (HTTP %s)",
-                type(cause).__name__ if cause else type(exc).__name__,
-                status,
-            )
-            _debug_print("FAILED", debug)
-            return _respond(request, None, debug)
+        _debug_print("SUMMARY", summary)
 
-        _debug_print("OK", debug)
-        cache.set(cache_key, summary, CACHE_SECONDS)
+        cache.set(key, summary, CACHE_SECONDS)
 
-    return _respond(request, summary, debug)
+        return _respond(summary)
+
+    except summarize.SummaryError as exc:
+        logging.error("Thread summary failed: %s", exc)
+
+        if summarize.DEBUG:
+            _debug_print("SUMMARY ERROR", exc.debug)
+
+        return _error("The summary could not be generated. Please try again.", 502)
+
+    except Exception:
+        logging.exception("Thread summary generation failed")
+        return _error("The summary could not be generated. Please try again.", 502)
