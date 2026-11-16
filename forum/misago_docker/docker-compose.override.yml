@@ -10,6 +10,9 @@ services:
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_DEBUG: ${LLM_DEBUG:-}
+      LLM_MODEL_CLEANUP: ${LLM_MODEL_CLEANUP:-}
+      LLM_DAILY_LIMIT_CLEANUP: ${LLM_DAILY_LIMIT_CLEANUP:-}
+      LLM_TIMEOUT_CLEANUP: ${LLM_TIMEOUT_CLEANUP:-}
   celery-worker:
     volumes:
       - ../plugins:/misago/plugins:z
