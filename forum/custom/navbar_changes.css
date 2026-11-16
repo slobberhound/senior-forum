@@ -1,12 +1,12 @@
 /* Changes the background color and adds a border to the bottom */
 .navbar {
-  background: #FCE4EC !important;
-  border-bottom: 3px solid #510A22;
+  background: #f0f0f0 !important;
+  border-bottom: 3px solid #000;
 }
 
 /* Changes the font size and color of navbar text */
 #misago-navbar div > a {
-  color: #510A22 !important;
+  color: #000; !important;
   font-size: 28px !important;
 }
 
@@ -17,7 +17,7 @@
 
 /* Changes the font size and color of navbar icons */
 #misago-navbar > div > div.navbar-right > a, #navbar-site-nav-dropdown > button {
-  color: #510A22 !important;
+  color: #000!important;
   font-size: 24px !important;
 }
 
@@ -34,7 +34,7 @@
 
 /* Adds a border to the user's profile picture */
 #navbar-user-nav-dropdown > a > img {
-  border: 3px solid #510A22;
+  border: 3px solid #000 ;
 }
 
 /* The following adds text and a background to the icons */

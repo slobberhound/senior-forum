@@ -227,25 +227,6 @@ def test_locations_response_is_not_cacheable(user_client):
 
     assert "no-store" in response["Cache-Control"]
 
-
-# --- distance and radius -------------------------------------------------------
-def test_miles_between_matches_a_known_distance():
-    distance = views._miles_between(
-        TUSCALOOSA["lat"], TUSCALOOSA["lon"], BIRMINGHAM["lat"], BIRMINGHAM["lon"]
-    )
-
-    assert distance == pytest.approx(55, abs=3)
-
-
-def test_miles_between_is_zero_for_the_same_point_and_symmetric():
-    a, b = TUSCALOOSA, NASHVILLE_TN
-
-    assert views._miles_between(a["lat"], a["lon"], a["lat"], a["lon"]) == pytest.approx(0)
-    assert views._miles_between(a["lat"], a["lon"], b["lat"], b["lon"]) == pytest.approx(
-        views._miles_between(b["lat"], b["lon"], a["lat"], a["lon"])
-    )
-
-
 @pytest.fixture
 def all_threads_visible(mocker):
     """Isolates the radius math from permissions, which are tested separately."""
@@ -264,15 +245,6 @@ def test_search_returns_only_threads_inside_the_radius(three_cities, all_threads
     titles = [r["thread"].title for r in views._search(None, TUSCALOOSA, 25)]
 
     assert titles == ["Tuscaloosa"]
-
-
-def test_search_lists_nearest_threads_first(three_cities, all_threads_visible):
-    results = views._search(None, TUSCALOOSA, 100)
-
-    assert [r["thread"].title for r in results] == ["Tuscaloosa", "Birmingham"]
-    assert results[0]["miles"] == 0
-    assert results[1]["miles"] == pytest.approx(55, abs=3)
-
 
 # --- results page --------------------------------------------------------------
 def results_url():

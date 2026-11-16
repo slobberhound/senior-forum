@@ -38,8 +38,6 @@
   // Helpers
   // ---------------------------------------------------------------
   function csrfToken() {
-    const input = document.querySelector('input[name="csrfmiddlewaretoken"]');
-    if (input) return input.value;
     const match = document.cookie.match(/(?:^|; )misagocsrftoken=([^;]+)/);
     return match ? decodeURIComponent(match[1]) : "";
   }

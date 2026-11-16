@@ -58,4 +58,12 @@ jobs:
       - name: Check migrations are committed
         run: python manage.py makemigrations --check --dry-run geolocate
       - name: Run plugin tests
-        run: python -m pytest ../../plugins --ds=misagodocker.settings -v
+        run: >
+          python -m pytest ../../plugins --ds=misagodocker.settings -v
+          --cov=../../plugins --cov-report=
+      - name: Coverage report
+        if: always()
+        run: |
+          python -m coverage report --omit="*/tests/*,*/migrations/*" --skip-empty --show-missing > coverage.txt || true
+          cat coverage.txt
+          { echo '### Plugin test coverage'; echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -11,3 +11,4 @@ __pycache__/
 /forum/.env.*
 !/forum/.env.example
 !/forum/.env.sample
+forum/misago_docker/.env
