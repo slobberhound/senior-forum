@@ -5,6 +5,8 @@ import logging
 import sys
 
 from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
+from django.db.models import Q
 from django.http import JsonResponse
 from django.utils.html import strip_tags
 from django.views.decorators.http import require_POST
@@ -15,13 +17,14 @@ from misago.threads.models import Thread
 from misago.threads.permissions import allow_see_thread, exclude_invisible_posts
 from misago.threads.threadtypes import trees_map
 
-from . import summarize
+from . import search
 
 
 HOURLY_LIMIT = 20
 MAX_POSTS = 50
 MAX_BODY = 3000
 MAX_TITLE = 200
+MAX_RESULTS = 10
 CACHE_SECONDS = 600
 
 
@@ -32,57 +35,75 @@ def _error(message, status):
 # ---------------------------------------------------------------------------
 # Retrieve and prepare thread content
 # ---------------------------------------------------------------------------
-def _server_posts(request, thread_id):
-    """Retrieve a thread's posts after checking the user's permission to view it."""
+def _server_posts(request, query):
+    """Retrieve discussions relevant to the search query."""
 
-    # Find the requested thread
-    thread = Thread.objects.select_related("category", "starter").filter(
-        pk=thread_id,
+    if not request.user_acl["can_search"]:
+        raise PermissionDenied("You don't have permission to search.")
+
+    # Split the query into individual search terms
+    terms = query.split()[:10]
+
+    if not terms:
+        return []
+
+    # Find threads containing the search terms in their title or posts
+    filters = Q()
+
+    for term in terms:
+        filters &= Q(title__icontains=term) | Q(post__original__icontains=term)
+
+    threads = Thread.objects.select_related(
+        "category", "starter"
+    ).filter(
+        filters,
         category__tree_id=trees_map.get_tree_id_for_root(THREADS_ROOT_NAME),
-    ).first()
-
-    if thread is None:
-        return None
-
-    # Add permission information to the thread and its category
-    add_acl_to_obj(request.user_acl, thread.category)
-    add_acl_to_obj(request.user_acl, thread)
-
-    # Check whether the user can view the thread
-    allow_see_thread(request.user_acl, thread)
-
-    # Retrieve the thread's posts in chronological order
-    posts = thread.post_set.select_related("poster").filter(
-        is_event=False
-    ).order_by("id")
-
-    # Exclude posts the user is not allowed to see
-    posts = exclude_invisible_posts(
-        request.user_acl,
-        thread.category,
-        posts,
-    )
-
-    # Limit the number of posts retrieved
-    posts = posts[:MAX_POSTS]
+    ).distinct()[:MAX_RESULTS]
 
     results = []
 
-    for post in posts:
-        results.append(
-            {
-                "author": post.poster_name,
-                "title": thread.title if post.pk == thread.first_post_id else "",
-                "body": post.original,
-                "helpful": post.pk == thread.best_answer_id,
-            }
+    for thread in threads:
+        # Add permission information to the thread and its category
+        add_acl_to_obj(request.user_acl, thread.category)
+        add_acl_to_obj(request.user_acl, thread)
+
+        # Check whether the user can view the thread
+        try:
+            allow_see_thread(request.user_acl, thread)
+        except PermissionDenied:
+            continue
+
+        # Retrieve the thread's posts in chronological order
+        posts = thread.post_set.select_related("poster").filter(
+            is_event=False
+        ).order_by("id")
+
+        # Exclude posts the user is not allowed to see
+        posts = exclude_invisible_posts(
+            request.user_acl,
+            thread.category,
+            posts,
         )
+
+        for post in posts:
+            results.append(
+                {
+                    "thread_id": thread.pk,
+                    "author": post.poster_name,
+                    "title": thread.title,
+                    "body": post.original,
+                    "helpful": post.pk == thread.best_answer_id,
+                }
+            )
+
+            if len(results) >= MAX_POSTS:
+                return results
 
     return results
 
 
 def _clean_posts(posts):
-    """Clean and limit thread content before sending it to the LLM."""
+    """Clean and limit discussion content before sending it to the LLM."""
 
     cleaned = []
 
@@ -93,8 +114,11 @@ def _clean_posts(posts):
 
         cleaned.append(
             {
+                "thread_id": post.get("thread_id"),
                 "author": str(post.get("author") or "Unknown")[:100],
                 "title": str(post.get("title") or "")[:MAX_TITLE],
+                "date": str(post.get("date") or ""),
+                "likes": post.get("likes"),
                 "body": body,
                 "helpful": bool(post.get("helpful")),
             }
@@ -107,9 +131,9 @@ def _clean_posts(posts):
 # Rate limiting and caching
 # ---------------------------------------------------------------------------
 def _allow_request(user_id):
-    """Limit each user to a maximum number of summaries per hour."""
+    """Limit each user to a maximum number of searches per hour."""
 
-    key = f"senior_forum:summary:rate:{user_id}"
+    key = f"senior_forum:search:rate:{user_id}"
     count = cache.get(key, 0)
 
     if count >= HOURLY_LIMIT:
@@ -119,20 +143,24 @@ def _allow_request(user_id):
     return True
 
 
-def _cache_key(thread_id, posts):
-    """Generate a cache key based on the thread content."""
+def _cache_key(query, posts):
+    """Generate a cache key based on the search query and discussion content."""
 
-    content = json.dumps(posts, sort_keys=True, ensure_ascii=False)
+    content = json.dumps(
+        {"query": query, "posts": posts},
+        sort_keys=True,
+        ensure_ascii=False,
+    )
     digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
 
-    return f"senior_forum:summary:{thread_id}:{digest}"
+    return f"senior_forum:search:{digest}"
 
 
 # ---------------------------------------------------------------------------
 # LLM response and debugging
 # ---------------------------------------------------------------------------
 def _debug_print(label, value):
-    if not summarize.DEBUG:
+    if not search.DEBUG:
         return
 
     print(f"\n--- {label} ---", file=sys.stderr)
@@ -140,10 +168,10 @@ def _debug_print(label, value):
     print("--- END ---\n", file=sys.stderr)
 
 
-def _respond(summary, cached=False):
+def _respond(results, cached=False):
     response = JsonResponse(
         {
-            "summary": summary,
+            "results": results,
             "cached": cached,
         }
     )
@@ -152,54 +180,75 @@ def _respond(summary, cached=False):
 
 
 # ---------------------------------------------------------------------------
-# Generate a thread summary
+# Generate AI search results
 # ---------------------------------------------------------------------------
 @require_POST
-def summarize_thread(request, thread_id):
+def ai_search(request):
     user = request.user
 
     if not user.is_authenticated:
-        return _error("Sign in to summarize a thread.", 403)
+        return _error("Sign in to use AI search.", 403)
 
-    if not summarize.enabled():
-        return _error("Thread summaries are currently unavailable.", 503)
+    if not search.enabled():
+        return _error("AI search is currently unavailable.", 503)
 
-    posts = _server_posts(request, thread_id)
+    try:
+        data = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return _error("Invalid search request.", 400)
+
+    if not isinstance(data, dict):
+        return _error("Invalid search request.", 400)
+
+    query = data.get("query", "")
+
+    if not isinstance(query, str):
+        return _error("A valid search query is required.", 400)
+
+    query = query.strip()[:200]
+
+    if not query:
+        return _error("A search query is required.", 400)
+
+    try:
+        posts = _server_posts(request, query)
+    except PermissionDenied:
+        return _error("You don't have permission to search.", 403)
 
     if not posts:
-        return _error("That thread could not be found or accessed.", 404)
+        return _error("No relevant discussions could be found.", 404)
 
     posts = _clean_posts(posts)
 
     if not posts:
-        return _error("This thread does not contain enough text to summarize.", 400)
+        return _error("The discussions do not contain enough text to search.", 400)
 
     if not _allow_request(user.id):
-        return _error("You have reached the summary limit. Try again later.", 429)
+        return _error("You have reached the search limit. Try again later.", 429)
 
-    key = _cache_key(thread_id, posts)
-    cached_summary = cache.get(key)
+    key = _cache_key(query, posts)
+    cached_results = cache.get(key)
 
-    if cached_summary:
-        return _respond(cached_summary, cached=True)
+    if cached_results:
+        return _respond(cached_results, cached=True)
 
     try:
-        summary, debug = summarize.summarize(posts)
+        results, debug = search.search(query, posts)
 
-        _debug_print("SUMMARY", summary)
+        _debug_print("SEARCH RESULTS", results)
 
-        cache.set(key, summary, CACHE_SECONDS)
+        cache.set(key, results, CACHE_SECONDS)
 
-        return _respond(summary)
+        return _respond(results)
 
-    except summarize.SummaryError as exc:
-        logging.error("Thread summary failed: %s", exc)
+    except search.SearchError as exc:
+        logging.error("AI search failed: %s", exc)
 
-        if summarize.DEBUG:
-            _debug_print("SUMMARY ERROR", exc.debug)
+        if search.DEBUG:
+            _debug_print("SEARCH ERROR", exc.debug)
 
-        return _error("The summary could not be generated. Please try again.", 502)
+        return _error("Search results could not be generated. Please try again.", 502)
 
     except Exception:
-        logging.exception("Thread summary generation failed")
-        return _error("The summary could not be generated. Please try again.", 502)
+        logging.exception("AI search failed")
+        return _error("Search results could not be generated. Please try again.", 502)
