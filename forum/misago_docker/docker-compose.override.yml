@@ -5,6 +5,11 @@ services:
   misago:
     volumes:
       - ../plugins:/misago/plugins:z
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_DEBUG: ${LLM_DEBUG:-}
   celery-worker:
     volumes:
       - ../plugins:/misago/plugins:z

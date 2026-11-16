@@ -5,3 +5,4 @@ forum/misago_docker/misago/media/
 forum/misago_docker/logs/
 forum/misago_docker/backups/
 __pycache__/
+forum/misago_docker/.env
