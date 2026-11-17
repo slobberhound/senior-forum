@@ -215,15 +215,15 @@ def ai_search(request):
         return _error("You don't have permission to search.", 403)
 
     if not posts:
-        return _error("No relevant discussions could be found.", 404)
+        return _error("AI Search: No relevant discussions could be found.", 404)
 
     posts = _clean_posts(posts)
 
     if not posts:
-        return _error("The discussions do not contain enough text to search.", 400)
+        return _error("AI Search: The discussions do not contain enough text to search.", 400)
 
     if not _allow_request(user.id):
-        return _error("You have reached the search limit. Try again later.", 429)
+        return _error("AI Search: You have reached the search limit. Try again later.", 429)
 
     key = _cache_key(query, posts)
     cached_results = cache.get(key)
@@ -234,7 +234,7 @@ def ai_search(request):
     try:
         results, debug = search.search(query, posts)
 
-        _debug_print("SEARCH RESULTS", results)
+        _debug_print("AI SEARCH RESULTS", results)
 
         cache.set(key, results, CACHE_SECONDS)
 
