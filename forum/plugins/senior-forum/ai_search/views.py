@@ -29,8 +29,7 @@ CACHE_SECONDS = 600
 
 
 def _error(message, status):
-    return JsonResponse({"detail": message}, status=status)
-
+    return JsonResponse({"error": message}, status=status)
 
 # ---------------------------------------------------------------------------
 # Retrieve and prepare thread content
