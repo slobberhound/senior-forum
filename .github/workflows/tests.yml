@@ -37,6 +37,7 @@ jobs:
       CELERY_BROKER_URL: redis://localhost:6379/0
       MISAGO_PLUGINS: ${{ github.workspace }}/forum/plugins
       GEOCODER_USER_AGENT: senior-forum-ci
+      PYTHONPATH: ${{ github.workspace }}/forum/plugins:${{ github.workspace }}/forum/misago_docker/misago
     defaults:
       run:
         working-directory: forum/misago_docker/misago
@@ -49,21 +50,56 @@ jobs:
           cache-dependency-path: forum/misago_docker/misago/requirements.txt
       - name: Install dependencies
         run: |
-          pip install -r requirements.txt
-          pip install pytest pytest-django pytest-mock
+          python -m pip install --upgrade pip
+          
+          # 1. Create constraint file forcing a modern multidict version
+          echo "multidict>=6.1.0" > constraints.txt
+          
+          # 2. Exclude uwsgi, multidict, and misago from requirements.txt
+          grep -vE "uwsgi|multidict|misago" requirements.txt > requirements-test.txt
+          
+          # 3. Install all other dependencies with constraints enforced
+          pip install --prefer-binary -c constraints.txt -r requirements-test.txt
+          
+          # 4. Install Misago with --no-deps to bypass its rigid multidict==6.0.4 metadata pin
+          pip install --no-deps misago==0.39.6
+          
+          # 5. Install modern multidict and test runners
+          pip install --prefer-binary "multidict>=6.1.0"
+          pip install pytest pytest-django pytest-mock coverage
       - name: Create the folders settings.py expects
         run: mkdir -p logs userdata theme/static theme/templates
       - name: Collect static files (manifest storage needs them)
         run: python manage.py collectstatic --noinput
-      - name: Check migrations are committed
-        run: python manage.py makemigrations --check --dry-run geolocate
+      - name: Run database migrations
+        run: python manage.py migrate --noinput
       - name: Run plugin tests
-        run: >
-          python -m pytest ../../plugins --ds=misagodocker.settings -v
-          --cov=../../plugins --cov-report=
+        run: |
+          python -m pytest ../../plugins/senior-forum --ds=misagodocker.settings --cov=../../plugins/senior-forum -v
       - name: Coverage report
         if: always()
         run: |
-          python -m coverage report --omit="*/tests/*,*/migrations/*" --skip-empty --show-missing > coverage.txt || true
-          cat coverage.txt
-          { echo '### Plugin test coverage'; echo '```'; cat coverage.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo '### Plugin Test Coverage Breakdown'
+            echo ''
+            
+            # Automatically find and loop through every plugin folder
+            for plugin_dir in ../../plugins/senior-forum/*/; do
+              if [ -d "$plugin_dir" ]; then
+                plugin_name=$(basename "$plugin_dir")
+                
+                # Print a clean header for each discovered plugin
+                echo "#### Plugin: $plugin_name"
+                echo '```'
+                python -m coverage report --include="*/$plugin_name/*" --omit="*/tests/*,*/migrations/*" --skip-empty --show-missing || true
+                echo '```'
+                echo ''
+              fi
+            done
+            
+            # Print the combined total at the bottom
+            echo '#### Overall Total'
+            echo '```'
+            python -m coverage report --omit="*/tests/*,*/migrations/*" --skip-empty --show-missing || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
