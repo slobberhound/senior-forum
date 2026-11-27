@@ -2,21 +2,21 @@ from django.http import Http404, JsonResponse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
 from misago.threads.models import Thread
+from misago.threads.permissions import exclude_invisible_threads
+from misago.threads.viewmodels import ThreadsRootCategory
 
 from .suggestions import get_suggestions
 
 
 def get_visible_thread(request, thread_id):
-    """Return the thread only if this user may see it, otherwise raise Http404.
-
-    TODO before serving real data: use the same permission check as
-    geolocate/views.py. rigth now the response is fixed sample data only.
-    """
-    try:
-        return Thread.objects.select_related("category").get(pk=thread_id)
-    except Thread.DoesNotExist:
+    """Return the thread only if this user may see it, otherwise raise Http404."""
+    root = ThreadsRootCategory(request)
+    categories = [root.unwrap()] + root.subcategories
+    visible = exclude_invisible_threads(request.user_acl, categories, Thread.objects)
+    thread = visible.select_related("category").filter(pk=thread_id).first()
+    if thread is None:
         raise Http404()
-
+    return thread
 
 @never_cache
 @require_GET

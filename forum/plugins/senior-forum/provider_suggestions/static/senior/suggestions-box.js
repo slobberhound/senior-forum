@@ -42,7 +42,7 @@
 			v.appendChild(h("span", "rh-badge", "Verified"));
 			v.appendChild(document.createTextNode(" Last updated " + (s.updated || "")));
 		} else {
-			v.appendChild(h("span", "rh-unverified", "Not yet verified"));
+			v.appendChild(h("span", "rh-unverified", s.updated ? "Last checked " + s.updated + " (may be out of date)" : "Not yet verified"));
 		}
 		li.appendChild(v);
 		return li;
