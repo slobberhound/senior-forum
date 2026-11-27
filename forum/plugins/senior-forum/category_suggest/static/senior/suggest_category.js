@@ -334,9 +334,9 @@
     if (!PREVIEW_BUTTON_TEXT.test(candidate.textContent || "")) return;
     if (!findTitleField()) return; // a reply form: there is no category to suggest
 
-    const next = candidate.nextElementSibling;
-    if (next && next.classList.contains("senior-suggest-category")) {
-      render(next); // already there (React may have redrawn around it)
+    const existing = candidate.parentElement.querySelector(":scope > .senior-suggest-category");
+    if (existing) {
+      render(existing); // already there; other buttons may sit between it and Preview
       return;
     }
 
