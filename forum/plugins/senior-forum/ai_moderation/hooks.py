@@ -1,68 +1,74 @@
-"""Integrate optional AI review with Misago's background post processing."""
+"""Post moderation hook for Misago 0.39.x.
+
+Misago 0.39 has no post-content hook (that API exists only in newer Misago
+versions). A ``post_save`` signal on ``Post`` is used instead, and the review
+runs after the database transaction commits.
+
+Review failures never block posting (fail open).
+"""
 
 import hashlib
 import logging
+import os
 
-from misago.posting.hooks import process_post_content_hook
+from django.db import transaction
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+from django.utils.module_loading import import_string
+
 from misago.threads.models import Post
 
-from .provider import ModerationProvider
+from .provider import MockModerationProvider
 from .service import review_post
 
 logger = logging.getLogger(__name__)
 
+PLUGIN_KEY = "ai_moderation"
 
-def get_configured_provider() -> ModerationProvider | None:
-    """Load a provider only when an administrator explicitly configures one."""
-    import os
 
-    provider_path = os.environ.get("AI_MODERATION_PROVIDER_CLASS", "").strip()
-    if not provider_path:
+def get_configured_provider():
+    path = os.environ.get("AI_MODERATION_PROVIDER_CLASS")
+    if not path:
+        return MockModerationProvider()
+    return import_string(path)()
+
+
+def _post_text(post):
+    # 0.39 stores the raw markup in `original` and rendered HTML in `parsed`.
+    return (post.original or post.parsed or "").strip()
+
+
+def review_processed_post(post):
+    text = _post_text(post)
+    if not text:
         return None
 
-    from django.utils.module_loading import import_string
+    content_sha256 = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    saved = (post.plugin_data or {}).get(PLUGIN_KEY, {})
+    if saved.get("content_sha256") == content_sha256:
+        return saved
 
-    provider_class = import_string(provider_path)
-    return provider_class()
-
-
-def review_processed_post(post: Post) -> None:
-    """Review processed content and save a result without changing moderation state."""
-    provider = get_configured_provider()
-    if provider is None:
-        return
-
-    post_text = post.content_parsed or post.content
-    if not post_text or not post_text.strip():
-        return
-
-    content_hash = hashlib.sha256(post_text.encode("utf-8")).hexdigest()
+    result = review_post(text, get_configured_provider())
     plugin_data = dict(post.plugin_data or {})
-    previous_result = plugin_data.get("ai_moderation", {})
+    plugin_data[PLUGIN_KEY] = {**result, "content_sha256": content_sha256}
 
-    if previous_result.get("content_sha256") == content_hash:
-        return
-
-    result = review_post(post_text, provider)
-    plugin_data["ai_moderation"] = {
-        **result,
-        "content_sha256": content_hash,
-    }
-
+    # queryset.update() skips post_save, so storing the result cannot
+    # re-trigger the review.
+    Post.objects.filter(pk=post.pk).update(plugin_data=plugin_data)
     post.plugin_data = plugin_data
-    post.save(update_fields=["plugin_data"])
+    return plugin_data[PLUGIN_KEY]
 
 
-@process_post_content_hook.append_filter
-def ai_moderation_filter(action, post: Post):
-    """Run normal processing first, then attempt moderation without blocking it."""
-    action(post)
-
+def _review_after_commit(post_id):
     try:
+        post = Post.objects.get(pk=post_id)
         review_processed_post(post)
-    except Exception:
-        # Fail open: moderation errors must not disrupt normal post processing.
-        logger.exception(
-            "AI moderation review failed for post ID %s",
-            post.pk,
-        )
+    except Exception:  # pylint: disable=broad-except
+        logger.exception("AI moderation failed for post %s", post_id)
+
+
+@receiver(post_save, sender=Post, dispatch_uid="ai_moderation_post_save")
+def ai_moderation_post_save(sender, instance, raw=False, **kwargs):
+    if raw or getattr(instance, "is_event", False):
+        return
+    transaction.on_commit(lambda: _review_after_commit(instance.pk))
