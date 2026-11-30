@@ -1,0 +1,167 @@
+.resource-helper {
+    background: #E6EEFA;
+    color: #0f172a;
+    border: 1px solid rgba(29, 78, 216, 0.35);
+    border-left: 4px solid #1d4ed8;
+    border-radius: 10px;
+    padding: 1.25rem 1.5rem;
+    margin: 1.75rem 0;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    font-size: 15px; /* Matches Misago's standard post body font size */
+    line-height: 1.6;
+}
+
+.resource-helper p,
+.resource-helper span,
+.resource-helper li,
+.resource-helper div {
+    font-size: 15px;
+}
+
+.resource-helper h3,
+.resource-helper h4 {
+    margin: 0 0 0.5rem;
+    color: #0f172a;
+    font-size: 17px; /* Slightly larger for headers, matching post headers */
+    line-height: 1.35;
+}
+
+.resource-helper .rh-title {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.resource-helper .rh-name {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.resource-helper .rh-sample {
+    background: #D4E5CD;
+    color: #0f172a;
+    padding: 0.45rem 0.7rem;
+    border-radius: 6px;
+    font-weight: 600;
+    border: 1px solid rgba(22, 101, 52, 0.35);
+}
+
+.resource-helper .rh-list {
+    list-style: none;
+    margin: 0.25rem 0 0;
+    padding: 0;
+}
+
+.resource-helper .rh-item {
+    padding: 0.8rem 0;
+    border-top: 1px solid rgba(29, 78, 216, 0.16);
+}
+
+.resource-helper .rh-item:last-child {
+    padding-bottom: 0.25rem;
+}
+
+.resource-helper a {
+    color: #1d4ed8;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    transition: color 0.15s ease;
+}
+
+.resource-helper a:hover {
+    color: #1e40af;
+}
+
+.resource-helper .rh-tel {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-variant-numeric: tabular-nums;
+}
+
+.resource-helper .rh-badge {
+    display: inline-flex;
+    align-items: center;
+    background: #D4E5CD;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid rgba(22, 101, 52, 0.35);
+    vertical-align: middle;
+}
+
+.resource-helper .rh-unverified {
+    font-weight: 600;
+    color: #78350F;
+}
+
+.resource-helper .rh-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    border-top: 1px solid rgba(29, 78, 216, 0.16);
+    margin-top: 0.5rem;
+    padding-top: 0.85rem;
+}
+
+.resource-helper .rh-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 10px 16px;
+    font-size: 15px;
+    font-weight: 600;
+    background: #1d4ed8;
+    color: #ffffff;
+    border: 1px solid #1d4ed8;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.resource-helper .rh-btn:hover,
+.resource-helper .rh-btn:focus {
+    background: #ffffff;
+    color: #1d4ed8;
+    border-color: #1d4ed8;
+}
+
+.resource-helper .rh-btn[aria-pressed="true"] {
+    background: #ffffff;
+    color: #1d4ed8;
+    border: 2px solid #1d4ed8;
+}
+
+.resource-helper .rh-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0.5rem;
+    font-size: 15px;
+    font-weight: 500;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    color: #1d4ed8;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.resource-helper .rh-link:hover {
+    color: #1e40af;
+    background: rgba(29, 78, 216, 0.08);
+}
+
+.resource-helper button:focus-visible,
+.resource-helper a:focus-visible,
+.resource-helper .rh-title:focus-visible {
+    outline: 3px solid #1d4ed8 !important;
+    outline-offset: 2px !important;
+}
