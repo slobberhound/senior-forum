@@ -1,0 +1,10 @@
+{
+  "name": "senior-forum-voice-to-text-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test voice_to_text.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "26.1.0"
+  }
+}
