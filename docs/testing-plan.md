@@ -5,7 +5,7 @@
 **Document Type:** Testing Plan and Testing Guide  
 **Repository:** https://github.com/slobberhound/senior-forum  
 **Audience:** Developers, testers, project reviewers, and maintainers
-
+By: Amya Scott
 ---
 
 ## 1. Scope and Objectives 
