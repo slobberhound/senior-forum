@@ -66,7 +66,7 @@ This document focuses on the process of AI Post Summary for Senior Forum. In thi
         - do not invent missing context.
 - Currently, users are able to like posts. It may be beneficial to emphasize posts with more likes, as long as other posts are not ignored.
 
-## Sumamry
+## Summary
 It is possible to implement a post summary in both search and on the thread page. I think the thread page should be implemented first, seeing that Misago already has keyword search.
 
 ## Sources
