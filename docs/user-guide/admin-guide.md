@@ -4,6 +4,8 @@ The Admin Control Panel provides administrators with tools to manage Senior Foru
 
 Only administrators can access the Admin Control Panel. Superadmins have additional privileges, including the ability to change other users' administrator levels.
 
+![alt text](images/admin-options.png)
+
 ## Dashboard
 
 The Dashboard provides an overview of the website's status and activity.
@@ -63,9 +65,13 @@ Administrators can:
 
 The Permissions section controls what different user roles can access and do on Senior Forum.
 
+![alt text](images/admin-permissions.png)
+
 Administrators can configure permissions for different user groups, including guests, members, moderators, and administrators.
 
 Permissions can be configured globally or separately for individual categories. Ranks can also provide members with preset permissions.
+
+![alt text](images/admin-category-permissions.png)
 
 ## Attachments
 
@@ -102,4 +108,10 @@ Available settings include:
 
 The Plugins section lists the plugins associated with Senior Forum.
 
+<<<<<<< Updated upstream:docs/user-guide/admin-guide.md
 Plugin functionality is implemented through the website's code rather than configured through this section.
+=======
+![alt text](images/admin-plugins.png)
+
+Plugin functionality is implemented through the website's code rather than configured through this section.
+>>>>>>> Stashed changes:docs/user-guide/admin-guide
