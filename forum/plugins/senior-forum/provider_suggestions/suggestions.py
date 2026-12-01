@@ -79,10 +79,9 @@ def _shape(row, now):
         item["is_sample"] = True   # makes the box show its "Sample data" banner
     return item
 
-
 def get_suggestions(thread):
     """Return a list of suggestion dicts for this thread ([] = show nothing)."""
-        point = _thread_point(thread)
+    point = _thread_point(thread)
     if point is None:
         return []
 
