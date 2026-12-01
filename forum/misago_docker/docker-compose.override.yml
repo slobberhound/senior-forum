@@ -2,6 +2,11 @@ services:
   nginx-proxy:
     ports:
       - "8080:80"
+    volumes:
+      - ../nginx/conf.d/00-rate-limit.conf:/etc/nginx/conf.d/00-rate-limit.conf:ro
+      - ../nginx/htpasswd:/etc/nginx/htpasswd:ro
+      - ../nginx/vhost.d/localhost_location:/etc/nginx/vhost.d/localhost_location:ro
+      - ../nginx/vhost.d/senior-forum.com_location:/etc/nginx/vhost.d/senior-forum.com_location:ro
   misago:
     volumes:
       - ../plugins:/misago/plugins:z
