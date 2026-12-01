@@ -108,10 +108,4 @@ Available settings include:
 
 The Plugins section lists the plugins associated with Senior Forum.
 
-<<<<<<< Updated upstream:docs/user-guide/admin-guide.md
 Plugin functionality is implemented through the website's code rather than configured through this section.
-=======
-![alt text](images/admin-plugins.png)
-
-Plugin functionality is implemented through the website's code rather than configured through this section.
->>>>>>> Stashed changes:docs/user-guide/admin-guide
