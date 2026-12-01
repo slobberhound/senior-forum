@@ -118,7 +118,9 @@ git checkout main            # or the branch being worked on
 Run these from the repository root.
 
 **a. The admin-panel password.** `docker-compose.override.yml` mounts `forum/nginx/htpasswd/` into nginx,
-which asks for this password before showing `/admincp/`. For local work any password is fine.
+which asks for this password before showing `/admincp/`. For local work any password is fine. The same override
+also mounts `forum/nginx/vhost.d/localhost_location`, which must keep Misago-Docker's static and media rules
+(see section 7).
 
 ```bash
 mkdir -p forum/nginx/htpasswd
@@ -270,8 +272,8 @@ senior-forum/
     │   ├── README.md                 what each plugin folder is for
     │   └── senior-forum/             one folder per plugin (see section 1)
     ├── nginx/
-    │   ├── conf.d/00-rate-limit.conf rate-limit zones
-    │   ├── vhost.d/<host>_location   per-host rules: admin password and limits
+    │   ├── conf.d/00-rate-limit.conf admin-realm map and rate-limit zones (static and media exempt)
+    │   ├── vhost.d/<host>_location   Misago-Docker's static/media rules plus our admin password and limits
     │   └── htpasswd/                 admin password hash (gitignored)
     └── custom/                       older branding assets, not yet ported to a plugin
 ```
@@ -329,6 +331,10 @@ workflow to pass. Run `git branch --show-current` before every push.
 - A `{% static %}` file that was not collected makes **every** page return a 500
   (`Missing staticfiles manifest entry for 'senior/....js'`). Fix: `./appctl collectstatic`, then restart `misago`.
 - After editing `site.js` or another script, the browser may serve a cached copy. Use a hard refresh.
+- If **all** static and media files return 404 while the files exist on disk, nginx is not serving `/static/`.
+  See the `<host>_location` gotcha under "Docker and environment" below.
+- If the browser asks for the admin password again and again on ordinary pages, see the `$admin_realm` gotcha
+  under "Docker and environment" below.
 - React rebuilds thread, list and posting pages. Template overrides there are discarded. `SeniorUI.onElement`
   handlers must be safe to run many times, because a MutationObserver triggers them repeatedly.
 - The selectors in `site.js` and the plugin scripts depend on Misago's CSS class names. Re-check them on every
@@ -354,8 +360,20 @@ workflow to pass. Run `git branch --show-current` before every push.
 - The Compose override publishes port 8080 for local work only. The server must not publish it.
 - `docker-compose.override.yml` mounts `forum/nginx/htpasswd`. Without `admin` inside it, `/admincp/` errors.
   A bare nginx 404 on `/admincp/` means the file holds an empty hash.
+- Each `forum/nginx/vhost.d/<host>_location` file **replaces** the file Misago-Docker's wizard generates at
+  `config/vhost.d/<host>_location`. That generated file holds the `/static/` and `/media/` rules, the 16 MB
+  upload limit and gzip. Our files must therefore start with the contents of
+  `misago_docker/wizard/nginx/vhost_location`, followed by our additions. If they do not, every CSS, JS and
+  image request returns a 404 page with Misago's own headers (`X-Frame-Options`, a CSRF cookie), and the page
+  looks unstyled with `misago is not defined` in the console. Rebuild the file from the wizard template and
+  recreate `nginx-proxy`.
+- The `/static/` and `/media/` rules are nested locations inside `location /`. Variables set there with `set`
+  or `if` are not set for requests handled by the nested locations. An `auth_basic $admin_realm` fed by
+  `set` therefore sees an empty value and demands the password for every static file, so the browser prompts
+  again and again. The admin realm is computed by a `map` in `conf.d/00-rate-limit.conf` instead, because a
+  map is evaluated wherever the variable is used. Never add `set $admin_realm` back to a `_location` file.
 - The nginx rate limits also apply locally: 10 requests per second per IP with a burst of 40, and 5 per minute
-  for `/api/auth/`. Scripts that hammer the site can receive `429`.
+  for `/api/auth/`. `/static/` and `/media/` files are exempt. Scripts that hammer the site can receive `429`.
 - `nginx-proxy` lists `celery-worker` as a second upstream, because both services share the `misago` network
   alias and env file. Occasional 502s can come from that.
 
