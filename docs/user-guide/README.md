@@ -1,5 +1,6 @@
 # Senior Forum User Guide
 
+By Caleb Hoosey
 Welcome to Senior Forum! Senior Forum is an online community designed for caregivers of senior citizens. It provides a place to share experiences, ask questions, exchange information, and connect with others who understand the challenges of caregiving.
 
 This guide is intended to help users of all technical experience levels navigate Senior Forum, understand its features, and participate in the community.
