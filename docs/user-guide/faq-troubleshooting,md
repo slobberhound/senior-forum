@@ -1,0 +1,113 @@
+# FAQ & Troubleshooting
+
+This section covers common questions and problems users may encounter while using Senior Forum.
+
+## Frequently Asked Questions
+
+### Do I need an account to use Senior Forum?
+
+No. Guests can browse and read publicly available discussions without an account. However, you must sign in to create threads, reply to discussions, and use other member features.
+
+### How do I create an account?
+
+Visit the registration page and enter your username, email address, and password.
+
+See [Getting Started](getting-started.md) for additional instructions.
+
+### How do I start a discussion?
+
+Sign in to your account and select **Start Thread** on the homepage. Enter a title, choose a category, and write your discussion before publishing.
+
+You can also add a location and upload images.
+
+### How do I reply to a discussion?
+
+Open the thread you want to respond to and select **Reply**. Write your response and submit it.
+
+### Can I edit or delete a post after publishing it?
+
+Yes. Members can edit or delete their own threads and replies after submitting them.
+
+### How do I follow a discussion?
+
+Open the thread and select **Watch**. You will receive notifications when someone replies. You can find watched discussions using the **Watched** filter on the homepage.
+
+### Can I change my notification preferences?
+
+Yes. You can adjust your notification preferences through your account settings.
+
+Available options include:
+
+- **Automatically watch threads I start:** Automatically follow discussions you create.
+- **Automatically watch threads I reply to:** Automatically follow discussions you respond to.
+- **Automatically watch new private threads I'm invited to by the members I am following:** Automatically follow private threads when invited by members you follow.
+- **Automatically watch new private threads I'm invited to by other members:** Automatically follow private threads when invited by other members.
+- **Notify me about new private thread invitations from the members I am following:** Receive notifications about private thread invitations from members you follow.
+- **Notify me about new private thread invitations from other members:** Receive notifications about private thread invitations from other members.
+
+### Can I use voice-to-text?
+
+Yes. Select the microphone icon in the text editor to dictate text instead of typing. Your browser may ask for permission to use your microphone.
+
+### What does Clean Up Text do?
+
+Clean Up Text uses AI to help correct spelling and grammar, improve readability, and rewrite sentences. You can review and edit the suggested text before using it.
+
+### Are AI-generated summaries always accurate?
+
+No. AI-generated summaries may leave out important details or context. Refer to the original discussion when you need complete information.
+
+### Can I create a private thread?
+
+Yes. Members can create private threads and invite other participants. Private threads are visible only to their participants and authorized administrators or moderators.
+
+### How do I report a concern?
+
+You can report a concern by creating a private thread. This allows you to share the concern without making it publicly visible.
+
+### Why can't I access a feature?
+
+Some features are restricted based on your account role and permissions. If you believe you should have access, your account may not have the required permissions.
+
+## Troubleshooting
+
+### I can't sign in.
+
+- Check that your username or email address is correct.
+- Make sure your password is entered correctly.
+- Check whether Caps Lock is enabled.
+- Select **Forgot Password** on the login page if you need to reset your password.
+- Check your email for the password-reset link.
+
+### A page is not loading correctly.
+
+- Refresh the page.
+- Check your internet connection.
+- Try opening Senior Forum in another browser.
+- Clear your browser cache if the problem continues.
+
+### Voice-to-text is not working.
+
+- Make sure your device has a working microphone.
+- Check that your browser has permission to access your microphone.
+- Make sure your microphone is not muted.
+- Refresh the page and try again.
+
+### I can't upload an image.
+
+- Check your internet connection.
+- Try uploading the image again.
+- Refresh the page if the upload does not complete.
+
+### A feature is not working.
+
+- Refresh the page.
+- Make sure you are signed in.
+- Check whether your account has permission to use the feature.
+- Try the feature again.
+
+### AI-assisted features are not working as expected.
+
+- Try the feature again.
+- Review the original text or discussion to make sure the information is correct.
+- Remember that AI-generated suggestions and summaries may not always be accurate.
