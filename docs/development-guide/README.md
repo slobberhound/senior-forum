@@ -1,6 +1,4 @@
-# Senior Forum Development Guide
-
-By Jacob Bennet
+# Senior Forum Development Guide, Authored by Jacob Bennett
 This guide takes a developer from an empty laptop to a running forum with all plugins loaded, and explains
 where code lives, which rules to follow, and how to run the tests. Deployment to the production VM is covered
 separately in `docs/deployment-guide/`.
