@@ -6,6 +6,8 @@ get_suggestions(thread) returns the list the front end draws ([] = show nothing)
 import math
 import re
 from datetime import timedelta
+from . import categories as llm_categories
+from .models import ProviderListing
 
 from django.utils import timezone
 
@@ -80,9 +82,16 @@ def _shape(row, now):
 
 def get_suggestions(thread):
     """Return a list of suggestion dicts for this thread ([] = show nothing)."""
-    airs = CATEGORY_MAP.get(thread.category.slug)
-    point = _thread_point(thread)
-    if not airs or point is None:
+        point = _thread_point(thread)
+    if point is None:
+        return []
+
+    # An LLM may choose the directory categories from the post (see categories.py).
+    # None means no guidance, so use the forum category's fixed mapping.
+    airs = llm_categories.guided_categories(thread)
+    if airs is None:
+        airs = CATEGORY_MAP.get(thread.category.slug)
+    if not airs:
         return []
 
     lat, lon = point
