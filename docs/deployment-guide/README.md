@@ -1,4 +1,5 @@
 # Senior Forum Deployment Guide
+By Joshua Carrick
 
 This guide documents the production deployment, configuration, verification, and maintenance of **Senior Forum**, a dementia and Alzheimer's caregiver community platform built on **Misago 0.39.6** (Django 4.2.8 / Python 3.12), **Docker Compose**, **PostgreSQL 15**, **Redis 6**, and **Celery**, extended with custom accessibility and AI plugins (`geolocate`, `category_suggest`, `provider-suggestions`, `voice-to-text`, `text-cleanup`, `ai-search`, and `thread-summarization`) and an automated GitHub Actions CI/CD test pipeline.
 
